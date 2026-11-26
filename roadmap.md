@@ -41,3 +41,8 @@
 
 # Selected security findings (November 26, 2026)
 - [x] Verify order creation restrictions, tighten public content and storage listings, preserve the public product catalogue, validate live policies, and update only the eight requested findings.
+
+## Selected security findings (November 26, 2026, follow-up)
+- [x] Restrict role checks to the signed-in caller; live tests allowed an admin to check their own role and returned false for anonymous and cross-account checks.
+- [x] Derive new profile email verification from trusted confirmation state; no existing unconfirmed profiles were marked verified.
+- [x] Review signup, profile, role-gated screens, policy calls, and database triggers; 41 project tests pass.

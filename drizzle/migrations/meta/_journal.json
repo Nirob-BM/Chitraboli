@@ -71,6 +71,13 @@
       "when": 1795692804064,
       "tag": "0009_tighten_public_content_and_storage_listing",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795726791478,
+      "tag": "0010_secure_role_checks_and_signup_verification",
+      "breakpoints": true
     }
   ]
 }
