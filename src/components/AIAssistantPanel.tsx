@@ -726,8 +726,10 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
         aria-label="Chitraboli AI chat"
         className={cn(
           "absolute bottom-full right-0 mb-3",
-          "w-[calc(100vw-1.5rem)] max-w-[400px]",
-          "h-[70vh] max-h-[560px] sm:h-[540px]",
+          "w-[calc(100vw-2rem)] max-w-[400px]",
+          // Fit the visible screen (dvh shrinks with mobile toolbars/keyboard), leaving room for the launcher.
+          "h-[calc(100vh-6.5rem)] h-[calc(100dvh-6.5rem)] max-h-[560px] min-h-[280px]",
+          "sm:h-[calc(100dvh-8rem)] sm:max-h-[540px]",
           "bg-card/95 backdrop-blur-xl rounded-2xl",
           "border border-purple-accent/30",
           "shadow-[0_0_40px_rgba(139,92,246,0.3)]",
@@ -857,7 +859,7 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
               )}>
                 {message.role === "assistant" ? <Bot className="w-3.5 h-3.5 text-white" /> : <User className="w-3.5 h-3.5 text-gold" />}
               </div>
-              <div className="flex flex-col gap-1 max-w-[80%]">
+              <div className="flex flex-col gap-1 min-w-0 max-w-[82%]">
                 <div className={cn(
                   "p-2.5 rounded-xl",
                   message.role === "assistant" ? "bg-muted/50 rounded-tl-sm" : "bg-gradient-to-r from-purple-accent/20 to-gold/20 rounded-tr-sm"

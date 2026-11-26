@@ -20,3 +20,4 @@
 - Public avatar and product image URLs remain usable, while object listing is limited to file owners and product administrators to prevent directory-wide enumeration.
 
 - Chatbot language detection and speech cleanup live in `src/lib/voiceText.ts`; the panel and voice playback share it so replies and spoken audio use the same language.
+- Voice input transcription uses the Lovable AI Gateway SDK (`google/gemini-3.5-transcribe`) in `voice-to-text`, so it does not depend on a separately billed OpenAI key.

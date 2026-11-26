@@ -1,7 +1,7 @@
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { getAuthenticatedUserId } from "../_shared/require-user.ts";
+import { transcribeAudio, GatewayError, RateLimitError, PaymentRequiredError } from "npm:@lovable.dev/ai-gateway";
 
 // Rate limiting configuration
 const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
@@ -96,59 +96,37 @@ serve(async (req) => {
       });
     }
 
-    const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
-    if (!OPENAI_API_KEY) {
-
-      return new Response(
-        JSON.stringify({ error: 'Service temporarily unavailable' }),
-        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // Process audio in chunks
     const binaryAudio = processBase64Chunks(audio);
-    
-    // Prepare form data
-    const formData = new FormData();
     const blob = new Blob([binaryAudio], { type: 'audio/webm' });
-    formData.append('file', blob, 'audio.webm');
-    formData.append('model', 'whisper-1');
-    
-    // Map language codes
-    const languageMap: Record<string, string> = {
-      'bn': 'bn',  // Bengali
-      'en': 'en',  // English
-      'hi': 'hi',  // Hindi
-    };
-    
-    if (typeof language === "string" && languageMap[language]) {
-      formData.append('language', languageMap[language]);
+    const languageMap: Record<string, string> = { bn: 'bn', en: 'en', hi: 'hi' };
+    const lang = typeof language === "string" ? languageMap[language] : undefined;
+
+    let result: unknown;
+    try {
+      result = await transcribeAudio({
+        model: "google/gemini-3.5-transcribe",
+        file: new File([blob], "audio.webm", { type: "audio/webm" }),
+        ...(lang ? { language: lang } : {}),
+      });
+    } catch (err) {
+      if (err instanceof GatewayError) {
+        console.error("Transcription gateway error", err.code, err.httpStatus, JSON.stringify(err.ids ?? {}));
+        const status = err instanceof RateLimitError ? 429 : err instanceof PaymentRequiredError ? 402 : 503;
+        return new Response(JSON.stringify({ error: status === 429 ? "Voice input is busy — please try again shortly." : "Voice input is temporarily unavailable." }), {
+          status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      throw err;
     }
-
-    // Send to OpenAI Whisper
-    const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${OPENAI_API_KEY}`,
-      },
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-
-      throw new Error("Transcription service unavailable");
-    }
-
-    const result = await response.json();
+    const text = typeof result === "string" ? result : (result as { text?: string })?.text ?? "";
 
     return new Response(
-      JSON.stringify({ text: result.text }),
+      JSON.stringify({ text }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
 
   } catch (error) {
-
+    console.error("voice-to-text failed", error instanceof Error ? error.message : String(error));
     return new Response(
       JSON.stringify({ error: 'Service temporarily unavailable' }),
       {

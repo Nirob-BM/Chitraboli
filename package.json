@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
+    "@lovable.dev/ai-gateway": "^0.1.14",
     "@lovable.dev/cloud-auth-js": "^1.1.2",
     "@mediapipe/face_mesh": "^0.4.1633559619",
     "@mediapipe/hands": "^0.4.1675469240",
