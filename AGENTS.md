@@ -16,3 +16,5 @@
 - Order and contact inserts are server-only; cart write triggers derive inventory fields, so direct browser writes cannot bypass checkout prices or contact protections.
 - Payment return hints never mutate payment records; only provider verification may settle an active transaction, without rewriting already settled records.
 - Outbound order messages derive recipients, rider identity and order details from stored records, never caller-supplied display fields.
+- Public reads expose only visible menu/page sections and active collections; products remain a public catalogue because no publication flag exists and sold-out details must remain viewable.
+- Public avatar and product image URLs remain usable, while object listing is limited to file owners and product administrators to prevent directory-wide enumeration.

@@ -38,3 +38,6 @@
 - [ ] HttpOnly session implementation — blocked by missing same-origin server/proxy hosting; existing browser auth preserved.
 - Unverified: live payment settlement, outbound SMS/email, password changes, and a full successful checkout; no settled records changed.
 - Remaining abuse risk: valid guest/COD orders reserve inventory before payment; direct database bypass is closed but persistent anti-abuse/expiry is not provided here.
+
+# Selected security findings (November 26, 2026)
+- [x] Verify order creation restrictions, tighten public content and storage listings, preserve the public product catalogue, validate live policies, and update only the eight requested findings.
