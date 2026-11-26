@@ -17,6 +17,7 @@ import nagadLogo from "@/assets/nagad-logo.svg";
 
 import { safeStorage } from "@/lib/safeStorage";
 import { isValidPhone } from "@/lib/commerce";
+import { readCheckoutIssue } from "@/lib/checkoutResponse";
 
 const CHECKOUT_STORAGE_KEY = "chitraboli-checkout-progress";
 
@@ -59,7 +60,7 @@ const STEPS = [
 const PROGRESS_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
 
 export const CheckoutModal = ({ open, onOpenChange }: CheckoutModalProps) => {
-  const { items, totalPrice, clearCart } = useCart();
+  const { items, totalPrice, clearCart, setIsOpen } = useCart();
   const { toast } = useToast();
   const [currentStep, setCurrentStep] = useState<Step>(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -83,6 +84,7 @@ export const CheckoutModal = ({ open, onOpenChange }: CheckoutModalProps) => {
   const [gatewayRetry, setGatewayRetry] = useState(0);
   const [quoteTotal, setQuoteTotal] = useState<number | null>(null);
   const [quoteError, setQuoteError] = useState("");
+  const [quoteRetry, setQuoteRetry] = useState(0);
   const [quoting, setQuoting] = useState(false);
   const checkoutKey = useRef(crypto.randomUUID());
   const checkoutToken = useRef(crypto.randomUUID() + crypto.randomUUID());
@@ -93,13 +95,13 @@ export const CheckoutModal = ({ open, onOpenChange }: CheckoutModalProps) => {
     if (!open || orderPlaced || !items.length) return;
     let cancelled = false;
     setQuoting(true); setQuoteError(""); setQuoteTotal(null);
-    supabase.functions.invoke("create-order", {body:{quote:true,items:items.map(i=>({product_id:i.product_id,quantity:i.quantity}))}}).then(({data,error})=>{
+    supabase.functions.invoke("create-order", {body:{quote:true,items:items.map(i=>({product_id:i.product_id,quantity:i.quantity}))}}).then(async ({data,error})=>{
       if(cancelled)return;
-      if(error || !data?.success) {setQuoteError(data?.error || "Could not check current prices and stock. Please reopen checkout to try again.");return;}
+      if(error || !data?.success) {const issue=await readCheckoutIssue(data,error);if(!cancelled)setQuoteError(issue.error || "Could not check current prices and stock. Please try again.");return;}
       setQuoteTotal(Number(data.total_amount));
     }).catch(()=>{if(!cancelled)setQuoteError("Could not check current prices and stock.");}).finally(()=>{if(!cancelled)setQuoting(false);});
     return ()=>{cancelled=true;};
-  },[open,items,orderPlaced]);
+  },[open,items,orderPlaced,quoteRetry]);
 
   const isMobileBanking = paymentMethod === "bkash" || paymentMethod === "nagad";
 
@@ -269,19 +271,16 @@ export const CheckoutModal = ({ open, onOpenChange }: CheckoutModalProps) => {
         },
       });
 
-      if (error) {
-        let detail: {error?:string;total_amount?:number} = {};
-        if ("context" in error && error.context instanceof Response) {try {detail=await error.context.json();} catch { /* generic fallback */ }}
+      if (error || !response?.success || !response?.order) {
+        const detail = await readCheckoutIssue(response, error);
         if(typeof detail.total_amount === "number") {setQuoteTotal(detail.total_amount);setCurrentStep(1);}
-        if(detail.error) throw new Error(detail.error);
-        throw new Error(error.message || "Failed to create order");
-      }
-
-      if (!response?.success || !response?.order) {
-        if (typeof response?.total_amount === "number") {setQuoteTotal(response.total_amount);setCurrentStep(1); }
-        const errorMessage = response?.error || "Failed to create order";
-
-        throw new Error(errorMessage);
+        if(detail.code === "INSUFFICIENT_STOCK" || /stock|sold out/i.test(detail.error || "")) {
+          setQuoteTotal(null);
+          setQuoteError(detail.error || "Please review your cart stock.");
+          setCurrentStep(0);
+          return;
+        }
+        throw new Error(detail.error || "Failed to create order");
       }
 
       const orderData = response.order;
@@ -524,7 +523,13 @@ export const CheckoutModal = ({ open, onOpenChange }: CheckoutModalProps) => {
 
         <div className="px-4 pb-4 sm:px-6 sm:pb-6">
           {quoting && <p role="status" className="text-sm text-muted-foreground mb-4">Checking prices and stock…</p>}
-          {quoteError && <p role="alert" className="text-sm text-destructive mb-4">{quoteError}</p>}
+          {quoteError && <div className="mb-4 space-y-3">
+            <p role="alert" className="text-sm text-destructive">{quoteError}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => { onOpenChange(false); setIsOpen(true); }}>Review Cart</Button>
+              <Button type="button" variant="ghost" disabled={quoting} onClick={() => setQuoteRetry(value => value + 1)}>Check Again</Button>
+            </div>
+          </div>}
           <p className="text-sm text-muted-foreground mb-4">Delivery charge: not included in the product total; confirmed before dispatch.</p>
           {pendingOrder.current && <p className="text-sm text-muted-foreground mb-4">Order {pendingOrder.current.number} is saved. Retry payment for this same order.</p>}
           {/* Step 1: Customer Details */}

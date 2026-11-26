@@ -97,7 +97,7 @@ serve(async (req) => {
         const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
         const { data: products, error } = await supabase
           .from("products")
-          .select("name, price, category, description, in_stock")
+          .select("name, price, category, description, in_stock, stock_quantity")
           .order("category", { ascending: true })
           .order("name", { ascending: true });
 
@@ -116,7 +116,7 @@ serve(async (req) => {
           for (const [category, items] of Object.entries(grouped)) {
             productCatalog += `### ${category}:\n`;
             for (const item of items) {
-              const stockStatus = item.in_stock === false ? " (OUT OF STOCK)" : "";
+              const stockStatus = item.in_stock === false || item.stock_quantity === 0 ? " (OUT OF STOCK)" : item.stock_quantity === null ? "" : ` (${item.stock_quantity} available)`;
               productCatalog += `- "${item.name}" - ৳${item.price.toLocaleString()}${stockStatus}\n`;
               if (item.description) {
                 productCatalog += `  ${item.description.substring(0, 100)}\n`;
@@ -129,36 +129,12 @@ serve(async (req) => {
       }
     } catch (dbError) {
 
-      // Continue with hardcoded fallback
+      // Do not invent availability when live inventory is unavailable.
     }
 
-    // Fallback catalog if database fetch fails
+    // Never recommend a fallback product as available without live inventory.
     if (!productCatalog) {
-      productCatalog = `
-
-## PRODUCT CATALOG WITH PRICES (in BDT ৳):
-
-### Clay Jewellery (মাটির গয়না):
-- "বীণা পলাশ" 🌿 - ৳300
-- "রংধনু" 🌈 - ৳349
-- Product 2.0 - ৳250
-
-### Bangles:
-- Crystal Bangles Set - ৳3,800
-- Traditional Bangles - ৳4,500
-
-### Earrings:
-- Elegant Earrings - ৳2,800
-- Pearl Drop Earrings - ৳1,800
-
-### Necklaces:
-- Gold Necklace - ৳12,500
-- Statement Necklace - ৳8,500
-
-### Rings:
-- Rose Gold Ring - ৳4,200
-- Silver Ring - ৳3,200
-`;
+      productCatalog = "Live inventory is unavailable. Do not claim any product is available or recommend purchases; ask the customer to check the shop or contact Chitraboli.";
     }
 
     // Language-specific instructions

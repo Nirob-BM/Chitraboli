@@ -73,6 +73,7 @@ export const SpecialOffersSection = () => {
                 price={product.price}
                 image={product.image_url || "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=600"}
                 category={product.category}
+                stockQuantity={product.stock_quantity}
               />
             </div>
           ))}

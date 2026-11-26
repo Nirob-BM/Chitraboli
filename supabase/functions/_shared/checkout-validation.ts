@@ -2,6 +2,17 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text = (value: unknown, min: number, max: number): value is string =>
   typeof value === "string" && value.trim().length >= min && value.length <= max;
 
+export function stockIssue(product: { name: string; in_stock: boolean | null; stock_quantity: number | null } | undefined, quantity: number) {
+  if (!product) return { success: false, code: "INSUFFICIENT_STOCK", error: "An item is no longer available. Please remove it from your cart." };
+  if (product.in_stock === false || product.stock_quantity === 0) {
+    return { success: false, code: "INSUFFICIENT_STOCK", error: `${product.name} is out of stock. Please remove it from your cart.` };
+  }
+  if (product.stock_quantity !== null && quantity > product.stock_quantity) {
+    return { success: false, code: "INSUFFICIENT_STOCK", error: `Only ${product.stock_quantity} of ${product.name} are available. Please reduce the quantity in your cart.` };
+  }
+  return null;
+}
+
 /** Validate before hashing, querying inventory, or recording an order. */
 export function validCheckoutRequest(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;

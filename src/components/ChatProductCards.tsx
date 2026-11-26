@@ -3,11 +3,13 @@ import { ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
 import { materialFor, isBuyable, type ChatProduct } from "@/lib/chatAssistant";
+import { Button } from "@/components/ui/button";
 
 export const ChatProductCards = ({ products }: { products: ChatProduct[] }) => {
   const { addItem } = useCart();
   if (!products.length) return null;
   const add = async (p: ChatProduct) => {
+    if (!isBuyable(p)) return;
     try {
       await addItem({ product_id: p.id, product_name: p.name, product_price: p.price, product_image: p.images?.[0] || p.image_url || "" });
     } catch {
@@ -28,7 +30,7 @@ export const ChatProductCards = ({ products }: { products: ChatProduct[] }) => {
               <Link to={`/product/${p.slug || p.id}`} className="text-xs font-display text-foreground line-clamp-2 hover:text-gold">{p.name}</Link>
               <span className="text-[10px] text-muted-foreground">{materialFor(p)}</span>
               <span className="text-sm text-gold font-semibold">৳{p.price.toLocaleString("en-BD")}</span>
-              <button
+              <Button
                 type="button"
                 onClick={() => add(p)}
                 disabled={!buyable}
@@ -36,7 +38,7 @@ export const ChatProductCards = ({ products }: { products: ChatProduct[] }) => {
               >
                 <ShoppingBag className="w-3 h-3" aria-hidden="true" />
                 {buyable ? "Add to Cart" : "Out of stock"}
-              </button>
+              </Button>
             </div>
           </li>
         );

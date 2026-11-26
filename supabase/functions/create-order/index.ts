@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "npm:zod@4.6.7";
-import { inventoryTotal, validCheckoutRequest } from "../_shared/checkout-validation.ts";
+import { inventoryTotal, validCheckoutRequest, stockIssue } from "../_shared/checkout-validation.ts";
 const requestSchema = z.unknown().refine(validCheckoutRequest);
 const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Content-Type":"application/json"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
@@ -30,7 +30,7 @@ serve(async(req)=>{
   const {data:products,error}=await db.from("products").select("id,name,price,image_url,in_stock,stock_quantity").in("id",[...quantities.keys()]);
   if(error)return json({error:"Could not check inventory"},503);
   const validated=[];let total=0;
-  for(const [id,quantity] of quantities){const p=products?.find(p=>p.id===id);if(!p||p.in_stock===false||(p.stock_quantity!==null&&quantity>p.stock_quantity))return json({error:"A selected item has insufficient stock"},400);validated.push({product_id:id,product_name:p.name,product_price:Number(p.price),product_image:p.image_url,quantity});}
+  for(const [id,quantity] of quantities){const p=products?.find(p=>p.id===id);const issue=stockIssue(p,quantity);if(issue)return json(issue);if(!p)return json({error:"Could not check inventory"},503);validated.push({product_id:id,product_name:p.name,product_price:Number(p.price),product_image:p.image_url,quantity});}
   const calculated=inventoryTotal(validated.map(item=>({price:item.product_price,quantity:item.quantity})));
   if(calculated===null)return json({error:"Could not validate inventory prices"},400);
   total=calculated;
@@ -45,7 +45,7 @@ serve(async(req)=>{
   let userId=null; const authorization=req.headers.get("authorization");
   if(authorization?.startsWith("Bearer ")){const {data}=await db.auth.getUser(authorization.slice(7));userId=data.user?.id||null;}
   const {data:order,error:insertError}=await db.from("orders").insert({checkout_key:body.checkout_key,checkout_token_hash:tokenHash,user_id:userId,session_id:body.session_id||null,customer_name:c.name.trim(),customer_email:c.email.trim().toLowerCase(),customer_phone:c.phone.trim(),customer_address:c.address.trim(),items:validated,total_amount:total,status:"pending",payment_method:method,payment_status:method!=="cod"&&flow==="manual"?"pending_verification":"unpaid",transaction_id:method!=="cod"&&flow==="manual"?body.transaction_id.trim():null,payment_gateway:method!=="cod"&&flow==="gateway"?method:null}).select("id,order_number,total_amount,items,status").single();
-  if(insertError){if(insertError.code==="23505"){const retry=await readExisting();if(retry.data?.checkout_token_hash===tokenHash){const {checkout_token_hash,...order}=retry.data;return json({success:true,order});}}return json({error:insertError.message.includes("Insufficient stock")?"An item just sold out. Please review your cart.":"Could not place order. Your cart is safe."},400);}
+  if(insertError){if(insertError.code==="23505"){const retry=await readExisting();if(retry.data?.checkout_token_hash===tokenHash){const {checkout_token_hash,...order}=retry.data;return json({success:true,order});}}if(insertError.message.includes("Insufficient stock"))return json({success:false,code:"INSUFFICIENT_STOCK",error:"An item just sold out. Please review your cart."});return json({error:"Could not place order. Your cart is safe."},400);}
   return json({success:true,order});
  }catch{return json({error:"Could not process the order. Please try again."},500);}
 });

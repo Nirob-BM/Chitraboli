@@ -93,7 +93,7 @@ const ProductDetail = () => {
   }, [slug]);
 
   const handleAddToCart = () => {
-    if (!product || product.stock_quantity === 0 || (product.stock_quantity !== null && quantity > product.stock_quantity)) return;
+    if (!product || !product.in_stock || product.stock_quantity === 0 || (product.stock_quantity !== null && quantity > product.stock_quantity)) return;
     
     void addItem({
         product_id: product.id,
@@ -171,7 +171,7 @@ const ProductDetail = () => {
                       "@type": "Offer",
                       price: product.price,
                       priceCurrency: "BDT",
-                      availability: product.in_stock
+                      availability: product.in_stock && product.stock_quantity !== 0
                         ? "https://schema.org/InStock"
                         : "https://schema.org/OutOfStock",
                       url: `https://chitraboli.lovable.app/product/${product.slug ?? product.id}`,

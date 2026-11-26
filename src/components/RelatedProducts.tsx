@@ -16,6 +16,7 @@ interface RelatedProduct {
   colors: string[] | null;
   featured: boolean | null;
   in_stock: boolean | null;
+  stock_quantity: number | null;
 }
 
 interface RelatedProductsProps {
@@ -43,7 +44,7 @@ export const RelatedProducts = ({
       try {
         const { data, error } = await supabase
           .from("products")
-          .select("id, slug, name, price, image_url, images, category, colors, featured, in_stock")
+          .select("id, slug, name, price, image_url, images, category, colors, featured, in_stock, stock_quantity")
           .eq("category", category)
           .neq("id", currentProductId)
           .limit(12);
@@ -142,6 +143,7 @@ export const RelatedProducts = ({
                   price={p.price}
                   image={p.image_url || p.images?.[0] || FALLBACK_IMAGE}
                   category={p.category}
+                  stockQuantity={p.in_stock === false ? 0 : p.stock_quantity}
                 />
               </div>
             ))}

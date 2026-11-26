@@ -105,7 +105,7 @@ export function ProfileWishlist() {
                   )}
 
                   {/* Stock Status */}
-                  {!product.in_stock && (
+                  {(!product.in_stock || product.stock_quantity === 0) && (
                     <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
                       <Badge variant="destructive">Out of Stock</Badge>
                     </div>
@@ -172,8 +172,9 @@ export function ProfileWishlist() {
                   <Button 
                     size="sm" 
                     className="flex-1"
-                    disabled={!product.in_stock}
+                    disabled={!product.in_stock || product.stock_quantity === 0}
                     onClick={() => {
+                      if (!product.in_stock || product.stock_quantity === 0) return;
                       addItem({
                         product_id: product.id,
                         product_name: product.name,

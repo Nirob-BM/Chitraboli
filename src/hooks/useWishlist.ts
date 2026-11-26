@@ -19,6 +19,7 @@ export interface WishlistItem {
     image_url: string | null;
     category: string;
     in_stock: boolean;
+    stock_quantity: number | null;
   };
 }
 
@@ -43,7 +44,7 @@ export function useWishlist() {
         const productIds = wishlistData.map(item => item.product_id);
         const { data: productsData, error: productsError } = await supabase
           .from('products')
-          .select('id, slug, name, price, image_url, category, in_stock')
+          .select('id, slug, name, price, image_url, category, in_stock, stock_quantity')
           .in('id', productIds);
 
         if (productsError) throw productsError;

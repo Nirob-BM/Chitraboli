@@ -54,7 +54,7 @@ export function materialFor(p: Pick<ChatProduct, "name" | "category" | "descript
 }
 
 export function isBuyable(p: ChatProduct): boolean {
-  return p.in_stock !== false && p.category !== "Upcoming";
+  return p.in_stock !== false && p.stock_quantity !== 0 && p.category !== "Upcoming";
 }
 
 export const BUDGETS = [

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { inventoryTotal, validCheckoutRequest } from "../supabase/functions/_shared/checkout-validation";
+import { inventoryTotal, validCheckoutRequest, stockIssue } from "../supabase/functions/_shared/checkout-validation";
 import { addressSchema, contactSchema, isSafeMenuUrl, profileUpdateSchema, reviewSchema } from "../src/lib/formValidation";
 
 const request = {
@@ -8,6 +8,17 @@ const request = {
   expected_total:200,payment_method:"cod",payment_flow:"gateway",
   customer_details:{name:"Test buyer",email:"qa@example.invalid",phone:"01308697630",address:"A complete delivery address"},
 };
+test("zero stock rejects checkout even if the product flag says in stock", () => {
+  expect(stockIssue({name:"Pearl Drop Earrings",in_stock:true,stock_quantity:0},1)?.code).toBe("INSUFFICIENT_STOCK");
+});
+test("finite inventory rejects excess quantities but accepts the available quantity", () => {
+  const product={name:"Jewellery",in_stock:true,stock_quantity:9};
+  expect(stockIssue(product,10)?.success).toBe(false);
+  expect(stockIssue(product,9)).toBeNull();
+  expect(stockIssue({...product,stock_quantity:null},10)).toBeNull();
+  expect(stockIssue({...product,in_stock:false},1)?.success).toBe(false);
+  expect(stockIssue(undefined,1)?.success).toBe(false);
+});
 test("checkout validates contact details and bounded capabilities before querying",()=>{
   expect(validCheckoutRequest(request)).toBe(true);
   expect(validCheckoutRequest({...request,checkout_token:"x".repeat(257)})).toBe(false);

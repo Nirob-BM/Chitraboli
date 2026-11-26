@@ -66,6 +66,7 @@ export function NewArrivalsSection() {
                     price={product.price}
                     image={product.image_url || "/placeholder.svg"}
                     category={product.category}
+                    stockQuantity={product.stock_quantity}
                   />
                 </div>
               </div>

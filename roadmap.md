@@ -1,5 +1,11 @@
 # Requested review fixes
 
+## Checkout stock error
+- [x] Read inventory validation and reproduce sold-out checkout against real inventory.
+- [x] Align homepage, related products, wishlist, gift suggestions, AI catalogue and product details with finite stock.
+- [x] Keep stock protection and provide inline checkout rejection with cart review and retry actions.
+- [x] Verify live rejection and cart recovery at desktop and phone sizes; 33 regression tests pass. Final-submit stock conflict tested with a simulated response, without creating an order.
+
 - [x] Payment results: verify saved status, clear once, reuse orders and provide recovery actions (1–3, 21).
 - [x] Cart: reliable merge, serialized quantity changes and visible persistence failures (4–5, 7–8).
 - [x] Checkout: stock/price validation, payment availability, phone validation and private progress (9–15).

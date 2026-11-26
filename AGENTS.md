@@ -6,6 +6,7 @@
 
 - Checkout retries use a unique checkout key and a hashed tab-held capability token; never trust payment-result query parameters as evidence of payment.
 - Reserve finite inventory in the order-insert transaction and use an authenticated, idempotent cart-merge function to avoid concurrent overselling or partial guest-cart merges.
+- Pass inventory quantities to every product card and return stock conflicts as structured checkout rejections; sold-out items must not appear purchasable or be treated as transport failures.
 - Use guarded browser storage and session-only checkout progress so restricted browsers remain usable and delivery details do not persist across shared-device sessions.
 - Do not inject ref callbacks into arbitrary JSX components through development taggers; ordinary function components cannot accept them and Radix ref effects can loop.
 - Order status changes only move forward, enforced by a database trigger and mirrored in `src/lib/commerce.ts`; keep both in sync so the admin UI never offers a move the database rejects.
