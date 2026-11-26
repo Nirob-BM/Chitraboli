@@ -4,6 +4,7 @@ import {
   getLimitedHistory,
   normalizePaymentReturnOrigin,
   sanitizeChatMessages,
+  isUnverifiedCancellation,
 } from "../supabase/functions/_shared/security-rules.ts";
 
 describe("selected security rules", () => {
@@ -29,7 +30,7 @@ describe("selected security rules", () => {
 
   test("delivery texts use the phone saved with the order", () => {
     const sms = buildDeliverySms(
-      { id: "order-12345678", order_number: "CHB-261115-12345", customer_name: "Nirob", customer_phone: "01308697630" },
+      { id: "order-12345678", order_number: "CHB-261115-12345", customer_name: "Nirob", customer_phone: "01308697630", rider_name:"Stored rider" },
       "delivery_nearby",
       "Rider",
       10,
@@ -54,6 +55,18 @@ describe("selected security rules", () => {
     expect(normalizePaymentReturnOrigin("https://attacker.example")).toBeNull();
     expect(normalizePaymentReturnOrigin("https://chitraboli.lovable.app.attacker.example")).toBeNull();
     expect(normalizePaymentReturnOrigin("https://chitraboli.lovable.app/redirect?to=https://attacker.example")).toBeNull();
+  });
+
+  test("cancellation hints are not trusted provider results", () => {
+    for (const hint of ["cancel", "failure", "aborted"]) expect(isUnverifiedCancellation(hint)).toBe(true);
+    expect(isUnverifiedCancellation("success")).toBe(false);
+  });
+
+  test("caller cannot invent a delivery rider", () => {
+    expect(buildDeliverySms({id:"order-12345678",order_number:null,customer_name:"Buyer",customer_phone:"01308697630"},"delivery_arrived","Invented rider")).toBeNull();
+    const sms=buildDeliverySms({id:"order-12345678",order_number:null,customer_name:"Buyer",customer_phone:"01308697630",rider_name:"Assigned rider"},"delivery_arrived","Invented rider");
+    expect(sms?.message.includes("Assigned rider")).toBe(true);
+    expect(sms?.message.includes("Invented rider")).toBe(false);
   });
 
 });

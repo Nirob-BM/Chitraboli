@@ -46,7 +46,6 @@ export const useDeliveryNotifications = () => {
         const { error } = await supabase.functions.invoke("send-order-sms", {
           body: {
             orderId,
-            riderName,
             notificationType: "delivery_nearby",
             etaMinutes,
           },
@@ -92,7 +91,6 @@ export const useDeliveryNotifications = () => {
         const { error } = await supabase.functions.invoke("send-order-sms", {
           body: {
             orderId,
-            riderName,
             notificationType: "delivery_arrived",
           },
         });

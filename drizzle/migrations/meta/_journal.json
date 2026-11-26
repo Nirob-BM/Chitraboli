@@ -50,6 +50,20 @@
       "when": 1794930206690,
       "tag": "0006_separate_public_reviews_from_admin_records",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795678688546,
+      "tag": "0007_close_checkout_and_contact_bypasses",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795678803034,
+      "tag": "0008_validate_profile_and_inventory_inputs",
+      "breakpoints": true
     }
   ]
 }

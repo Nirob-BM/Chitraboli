@@ -7,6 +7,7 @@ import { toast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { SEO } from "@/components/SEO";
 import { useRateLimit } from "@/hooks/useRateLimit";
+import { contactSchema } from "@/lib/formValidation";
 
 const Contact = () => {
   const [formData, setFormData] = useState({
@@ -33,6 +34,11 @@ const Contact = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsed = contactSchema.safeParse(formData);
+    if (!parsed.success) {
+      toast({title:"Check your message",description:parsed.error.issues[0]?.message,variant:"destructive"});
+      return;
+    }
     setSubmitting(true);
 
     // Get honeypot value (should be empty for real users)
@@ -49,11 +55,7 @@ const Contact = () => {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            name: formData.name,
-            email: formData.email,
-            phone: formData.phone || null,
-            subject: formData.subject,
-            message: formData.message,
+            ...parsed.data,
             honeypot
           })
         }
@@ -208,6 +210,7 @@ const Contact = () => {
                       value={formData.name} 
                       onChange={e => setFormData({...formData, name: e.target.value})} 
                       placeholder="Enter your name" 
+                      maxLength={100}
                       required 
                       className="bg-background border-border/50 focus:border-primary" 
                     />
@@ -221,6 +224,7 @@ const Contact = () => {
                       value={formData.email} 
                       onChange={e => setFormData({...formData, email: e.target.value})} 
                       placeholder="Enter your email" 
+                      maxLength={254}
                       required 
                       className="bg-background border-border/50 focus:border-primary" 
                     />
@@ -235,6 +239,7 @@ const Contact = () => {
                     value={formData.phone} 
                     onChange={e => setFormData({...formData, phone: e.target.value})} 
                     placeholder="Enter your phone number" 
+                    maxLength={20}
                     className="bg-background border-border/50 focus:border-primary" 
                   />
                 </div>
@@ -246,6 +251,7 @@ const Contact = () => {
                     value={formData.subject} 
                     onChange={e => setFormData({...formData, subject: e.target.value})} 
                     placeholder="What is this about?" 
+                    maxLength={200}
                     required 
                     className="bg-background border-border/50 focus:border-primary" 
                   />
@@ -258,6 +264,7 @@ const Contact = () => {
                     value={formData.message} 
                     onChange={e => setFormData({...formData, message: e.target.value})} 
                     placeholder="Tell us more..." 
+                    maxLength={5000}
                     rows={5} 
                     required 
                     className="bg-background border-border/50 focus:border-primary resize-none" 

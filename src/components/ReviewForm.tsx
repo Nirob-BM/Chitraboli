@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router-dom";
 import type { User } from "@supabase/supabase-js";
+import { reviewSchema } from "@/lib/formValidation";
 
 interface ReviewFormProps {
   onReviewSubmitted?: () => void;
@@ -110,14 +111,19 @@ export const ReviewForm = ({ onReviewSubmitted }: ReviewFormProps) => {
       return;
     }
 
+    const parsed = reviewSchema.safeParse({reviewer_name:reviewerName,review_text:reviewText,rating});
+    if (!parsed.success) {
+      toast({title:"Check your review",description:parsed.error.issues[0]?.message,variant:"destructive"});
+      return;
+    }
     setSubmitting(true);
 
     try {
       const { error } = await supabase.from("reviews").insert({
         user_id: user.id,
-        reviewer_name: reviewerName.trim(),
-        rating,
-        review_text: reviewText.trim(),
+        reviewer_name: parsed.data.reviewer_name ?? reviewerName.trim(),
+        review_text: parsed.data.review_text ?? reviewText.trim(),
+        rating: parsed.data.rating ?? rating,
       });
 
       if (error) {

@@ -98,13 +98,9 @@ export function ProfileAddresses() {
     e.preventDefault();
     setSaving(true);
 
-    if (editingAddress) {
-      await updateAddress(editingAddress.id, formData);
-    } else {
-      await addAddress(formData);
-    }
-
+    const result=editingAddress ? await updateAddress(editingAddress.id, formData) : await addAddress(formData);
     setSaving(false);
+    if(result.error)return;
     setIsAddOpen(false);
     setEditingAddress(null);
     setFormData(defaultAddress);

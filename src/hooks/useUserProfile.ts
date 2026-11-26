@@ -233,6 +233,9 @@ export function useUserProfile() {
 
   const updateProfile = async (updates: Partial<UserProfile>) => {
     if (!user) return { error: 'Not authenticated' };
+    const { profileUpdateSchema } = await import("@/lib/formValidation");
+    const parsed = profileUpdateSchema.safeParse(updates);
+    if (!parsed.success) { toast.error("Check your profile details and length"); return {error:"Invalid profile details"}; }
 
     try {
       const { error } = await supabase
@@ -279,6 +282,8 @@ export function useUserProfile() {
 
   const addAddress = async (address: Omit<UserAddress, 'id' | 'user_id' | 'created_at' | 'updated_at'>) => {
     if (!user) return { error: 'Not authenticated' };
+    const {addressSchema}=await import("@/lib/formValidation");
+    if(!addressSchema.safeParse(address).success){toast.error("Check your address details and length");return {error:"Invalid address"};}
 
     try {
       // If setting as default, unset other defaults first
@@ -308,6 +313,8 @@ export function useUserProfile() {
 
   const updateAddress = async (id: string, updates: Partial<UserAddress>) => {
     if (!user) return { error: 'Not authenticated' };
+    const {addressSchema}=await import("@/lib/formValidation");
+    if(!addressSchema.partial().safeParse(updates).success){toast.error("Check your address details and length");return {error:"Invalid address"};}
 
     try {
       // If setting as default, unset other defaults first

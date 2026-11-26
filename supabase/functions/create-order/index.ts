@@ -1,5 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { z } from "npm:zod@3.25.76";
+import { inventoryTotal, validCheckoutRequest } from "../_shared/checkout-validation.ts";
+const requestSchema = z.unknown().refine(validCheckoutRequest);
 const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Content-Type":"application/json"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
 const limits=new Map<string,{count:number;until:number}>();
@@ -12,7 +15,8 @@ serve(async(req)=>{
   const ip=req.headers.get("x-forwarded-for")||"unknown"; const now=Date.now();
   for(const [k,v] of limits)if(v.until<now)limits.delete(k);
   const bucket=limits.get(ip)||{count:0,until:now+60000}; if(++bucket.count>20)return json({error:"Please wait before trying again"},429); limits.set(ip,bucket);
-  const body=await req.json();
+  const body=await req.json().catch(()=>null);
+  if(!requestSchema.safeParse(body).success)return json({error:"Please check your checkout details and items"},400);
   const items=body.items;
   if(!Array.isArray(items)||!items.length||items.length>100)return json({error:"At least one valid item is required"},400);
   const quantities=new Map<string,number>();
@@ -26,7 +30,10 @@ serve(async(req)=>{
   const {data:products,error}=await db.from("products").select("id,name,price,image_url,in_stock,stock_quantity").in("id",[...quantities.keys()]);
   if(error)return json({error:"Could not check inventory"},503);
   const validated=[];let total=0;
-  for(const [id,quantity] of quantities){const p=products?.find(p=>p.id===id);if(!p||p.in_stock===false||(p.stock_quantity!==null&&quantity>p.stock_quantity))return json({error:"A selected item has insufficient stock"},400);total+=Number(p.price)*quantity;validated.push({product_id:id,product_name:p.name,product_price:Number(p.price),product_image:p.image_url,quantity});}
+  for(const [id,quantity] of quantities){const p=products?.find(p=>p.id===id);if(!p||p.in_stock===false||(p.stock_quantity!==null&&quantity>p.stock_quantity))return json({error:"A selected item has insufficient stock"},400);validated.push({product_id:id,product_name:p.name,product_price:Number(p.price),product_image:p.image_url,quantity});}
+  const calculated=inventoryTotal(validated.map(item=>({price:item.product_price,quantity:item.quantity})));
+  if(calculated===null)return json({error:"Could not validate inventory prices"},400);
+  total=calculated;
   if(body.quote===true)return json({success:true,total_amount:total,items:validated});
   const c=body.customer_details;
   if(!c||typeof c.name!=="string"||c.name.trim().length<2||c.name.length>100||typeof c.email!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)||typeof c.phone!=="string"||!/^\+?\d{10,15}$/.test(c.phone.trim())||typeof c.address!=="string"||c.address.trim().length<10||c.address.length>500)return json({error:"Please check your contact and delivery details"},400);

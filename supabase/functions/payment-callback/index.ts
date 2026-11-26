@@ -12,6 +12,7 @@ import {
 import {
   DEFAULT_PAYMENT_RETURN_ORIGIN,
   normalizePaymentReturnOrigin,
+  isUnverifiedCancellation,
 } from "../_shared/security-rules.ts";
 
 const corsHeaders = {
@@ -65,20 +66,18 @@ serve(async (req) => {
     }
 
     const gatewayStatus = (url.searchParams.get("status") || "").toLowerCase();
-    if (gatewayStatus === "cancel" || gatewayStatus === "failure" || gatewayStatus === "aborted") {
-      await supabase.from("payment_transactions").update({
-        status: gatewayStatus === "cancel" ? "cancelled" : "failed",
-        failure_reason: `Gateway reported: ${gatewayStatus}`,
-      }).eq("id", tx.id);
-      await supabase.from("orders").update({ payment_status: "unpaid" }).eq("id", tx.order_id).neq("payment_status", "verified");
+    if (isUnverifiedCancellation(gatewayStatus)) {
+      // Browser query parameters are not provider evidence. Leave both
+      // records untouched; the result page reads the saved payment state.
       return redirect(fallbackOrigin, {
-        status: gatewayStatus === "cancel" ? "cancelled" : "failed",
+        status: "pending",
         order: tx.order_id,
         provider: tx.provider,
       });
     }
 
     let succeeded = false;
+    let verifiedFailure = false;
     let gatewayTxnId = "";
     let raw: unknown = null;
     let failureReason = "Payment was not completed";
@@ -112,6 +111,7 @@ serve(async (req) => {
         });
         const queryBody = await queryRes.json().catch(() => ({}));
         raw = queryBody;
+        if (!queryRes.ok) throw new Error("Payment verification unavailable");
         result = queryBody as typeof result;
       }
 
@@ -124,6 +124,7 @@ serve(async (req) => {
           gatewayTxnId = result.trxID;
         }
       } else {
+        verifiedFailure = ["Cancelled", "Failed", "Expired"].includes(result?.transactionStatus || "");
         failureReason = result?.statusMessage || failureReason;
       }
     } else {
@@ -136,6 +137,7 @@ serve(async (req) => {
         headers: { "X-KM-Api-Version": "v-0.2.0", "X-KM-IP-V4": "127.0.0.1", "X-KM-Client-Type": "PC_WEB" },
       });
       raw = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok) throw new Error("Payment verification unavailable");
       const result = raw as { status?: string; issuerPaymentRefNo?: string; amount?: string; statusCode?: string };
 
       const expected = Number(tx.amount).toFixed(2);
@@ -147,6 +149,7 @@ serve(async (req) => {
           gatewayTxnId = result.issuerPaymentRefNo || reference;
         }
       } else {
+        verifiedFailure = ["Cancelled", "Failed", "Aborted"].includes(result?.status || "");
         failureReason = `Nagad status: ${result?.status || "unknown"} (${result?.statusCode || "-"})`;
       }
     }
@@ -156,7 +159,7 @@ serve(async (req) => {
         status: "succeeded",
         gateway_transaction_id: gatewayTxnId,
         raw_response: raw as Record<string, unknown>,
-      }).eq("id", tx.id);
+      }).eq("id", tx.id).in("status", ["created", "initiated"]);
 
       await supabase.from("orders").update({
         payment_status: "verified",
@@ -164,8 +167,8 @@ serve(async (req) => {
         transaction_id: gatewayTxnId,
         payment_gateway: tx.provider,
         payment_note: `Verified automatically by ${tx.provider === "bkash" ? "bKash" : "Nagad"} (${tx.environment})`,
-        status: "confirmed",
-      }).eq("id", tx.order_id);
+      }).eq("id", tx.order_id).neq("payment_status", "verified");
+      await supabase.from("orders").update({status:"confirmed"}).eq("id",tx.order_id).eq("status","pending");
 
       return redirect(fallbackOrigin, {
         status: "success",
@@ -175,15 +178,14 @@ serve(async (req) => {
       });
     }
 
-    await supabase.from("payment_transactions").update({
+    if (verifiedFailure) await supabase.from("payment_transactions").update({
       status: "failed",
       failure_reason: failureReason,
       raw_response: raw as Record<string, unknown>,
-    }).eq("id", tx.id);
-    await supabase.from("orders").update({ payment_status: "unpaid" }).eq("id", tx.order_id).neq("payment_status", "verified");
+    }).eq("id", tx.id).in("status", ["created", "initiated"]);
 
     return redirect(fallbackOrigin, {
-      status: "failed",
+      status: verifiedFailure ? "failed" : "pending",
       order: tx.order_id,
       provider: tx.provider,
     });

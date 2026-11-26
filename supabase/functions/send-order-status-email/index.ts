@@ -143,7 +143,19 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    const { customerName, customerEmail, orderId, newStatus, items, totalAmount, paymentMethod, transactionId }: OrderStatusEmailRequest = await req.json();
+    const body = await req.json();
+    if (typeof body?.orderId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.orderId)) {
+      return new Response(JSON.stringify({error:"A valid order is required"}),{status:400,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    }
+    const {data:order,error:orderError}=await supabaseClient.from("orders").select("id,order_number,customer_name,customer_email,status,items,total_amount,payment_method,transaction_id").eq("id",body.orderId).maybeSingle();
+    if(orderError||!order)return new Response(JSON.stringify({error:"Order not found"}),{status:404,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    // Only stored order data can become an outbound email or recipient.
+    const customerName=order.customer_name,customerEmail=order.customer_email,orderId=order.order_number||order.id,newStatus=order.status,totalAmount=Number(order.total_amount),paymentMethod=order.payment_method,transactionId=order.transaction_id;
+    const storedItems=Array.isArray(order.items)?order.items:[];
+    const items:OrderItem[]=storedItems.map((value:unknown)=>{
+      const item=value as {product_name?:string;product_price?:number;quantity?:number};
+      return {name:item.product_name||"Product",price:Number(item.product_price)||0,quantity:Number(item.quantity)||0};
+    });
 
     const { subject, message, emoji } = getStatusMessage(newStatus);
     const paymentLabel = getPaymentMethodLabel(paymentMethod || 'cod');
@@ -197,7 +209,7 @@ const handler = async (req: Request): Promise<Response> => {
             
             <div style="background: #f9f9f9; padding: 20px; border-radius: 8px; margin: 20px 0;">
               <p style="margin: 0 0 10px 0; color: #888; font-size: 14px;">Order ID</p>
-              <p style="margin: 0; font-family: monospace; font-size: 16px; color: #1a1a2e;">#${escapeHtml(String(orderId).slice(0, 8).toUpperCase())}</p>
+              <p style="margin: 0; font-family: monospace; font-size: 16px; color: #1a1a2e;">#${escapeHtml(orderId)}</p>
             </div>
 
             ${paymentHtml}

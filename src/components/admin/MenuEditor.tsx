@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useMenuItems, MenuItem } from "@/hooks/useMenuItems";
 import { toast } from "sonner";
+import { isSafeMenuUrl } from "@/lib/formValidation";
 
 export const MenuEditor = () => {
   const { 
@@ -78,6 +79,9 @@ export const MenuEditor = () => {
     if (!formData.label.trim() || !formData.url.trim()) {
       toast.error("Label and URL are required");
       return;
+    }
+    if(formData.label.trim().length>100 || !isSafeMenuUrl(formData.url.trim())) {
+      toast.error("Enter a safe website address or local path and a shorter label");return;
     }
 
     setSaving(true);

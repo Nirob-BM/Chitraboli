@@ -27,10 +27,10 @@ const OrderItemSchema = z.object({
 });
 
 const CustomerDetailsSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters").max(100, "Name is too long"),
-  email: z.string().email("Please enter a valid email address"),
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name is too long"),
+  email: z.string().trim().email("Please enter a valid email address").max(254),
   phone: z.string().refine(isValidPhone, "Enter a valid phone number with 10–15 digits"),
-  address: z.string().min(10, "Please enter a complete address").max(500, "Address is too long"),
+  address: z.string().trim().min(10, "Please enter a complete address").max(500, "Address is too long"),
 });
 
 type PaymentFlow = "gateway" | "manual";

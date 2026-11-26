@@ -41,20 +41,20 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://chitraboli.lovable.app/product/extend-version</loc>
-    <lastmod>2026-11-06</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://chitraboli.lovable.app/product/rongdhonu</loc>
-    <lastmod>2026-10-05</lastmod>
+    <lastmod>2026-11-18</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://chitraboli.lovable.app/product/bina-palash</loc>
-    <lastmod>2026-10-05</lastmod>
+    <lastmod>2026-11-18</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://chitraboli.lovable.app/product/extend-version</loc>
+    <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -65,7 +65,7 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://chitraboli.lovable.app/product/silver-ring</loc>
+    <loc>https://chitraboli.lovable.app/product/pearl-drop-earrings</loc>
     <lastmod>2026-10-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -77,7 +77,7 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://chitraboli.lovable.app/product/statement-necklace</loc>
+    <loc>https://chitraboli.lovable.app/product/silver-ring</loc>
     <lastmod>2026-10-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -95,7 +95,7 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://chitraboli.lovable.app/product/pearl-drop-earrings</loc>
+    <loc>https://chitraboli.lovable.app/product/statement-necklace</loc>
     <lastmod>2026-10-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>

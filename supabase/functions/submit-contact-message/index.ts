@@ -1,5 +1,14 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { z } from "npm:zod@3.25.76";
+const contactSchema = z.object({
+  name:z.string().trim().min(2).max(100),
+  email:z.string().trim().email().max(254),
+  phone:z.string().trim().max(20).refine(v=>!v||/^\+?[\d\s()-]{7,20}$/.test(v)).nullish(),
+  subject:z.string().trim().min(3).max(200),
+  message:z.string().trim().min(10).max(5000),
+  honeypot:z.string().max(200).optional(),
+});
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -62,8 +71,9 @@ serve(async (req) => {
       );
     }
 
-    const body = await req.json();
-    const { name, email, phone, subject, message, honeypot } = body;
+    const parsed = contactSchema.safeParse(await req.json());
+    if(!parsed.success)return new Response(JSON.stringify({error:"Please check your message details and length",code:"VALIDATION_ERROR"}), {status:400,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    const { name, email, phone, subject, message, honeypot } = parsed.data;
 
     // Honeypot check - if filled, it's likely a bot
     if (honeypot) {

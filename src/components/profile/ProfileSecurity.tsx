@@ -67,6 +67,10 @@ export function ProfileSecurity() {
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!passwordData.current) {
+      toast.error("Enter your current password");
+      return;
+    }
     
     if (passwordData.new !== passwordData.confirm) {
       toast.error("New passwords don't match");
@@ -81,7 +85,8 @@ export function ProfileSecurity() {
     setLoading(true);
     try {
       const { error } = await supabase.auth.updateUser({
-        password: passwordData.new
+        password: passwordData.new,
+        current_password: passwordData.current,
       });
 
       if (error) throw error;

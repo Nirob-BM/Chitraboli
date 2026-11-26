@@ -12,3 +12,6 @@
 - Customer data erasure goes through the admin-only `admin_erase_customer_data` function, which anonymizes orders instead of deleting them so sales records stay intact.
 - The admin section lives in the `?tab=` URL parameter so refreshes and shared links keep the open section.
 - Paid AI Edge Functions verify sessions through `supabase/functions/_shared/require-user.ts`, and chat roles and order-based SMS content are validated in shared security rules; this keeps paid calls and outbound messages tied to trusted identities and records.
+- Order and contact inserts are server-only; cart write triggers derive inventory fields, so direct browser writes cannot bypass checkout prices or contact protections.
+- Payment return hints never mutate payment records; only provider verification may settle an active transaction, without rewriting already settled records.
+- Outbound order messages derive recipients, rider identity and order details from stored records, never caller-supplied display fields.

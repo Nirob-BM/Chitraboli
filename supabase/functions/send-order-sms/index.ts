@@ -113,9 +113,8 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const body = await req.json() as Partial<SMSRequest>;
-    const { orderId, notificationType, riderName, etaMinutes } = body;
+    const { orderId, notificationType, etaMinutes } = body;
     if (typeof orderId !== "string" || !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(orderId) ||
-        typeof riderName !== "string" || riderName.trim().length < 1 || riderName.length > 80 ||
         (notificationType !== "delivery_nearby" && notificationType !== "delivery_arrived")) {
       return new Response(
         JSON.stringify({ error: "A valid order, delivery update, and rider name are required" }),
@@ -139,7 +138,7 @@ const handler = async (req: Request): Promise<Response> => {
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
     const { data: orderData, error: orderError } = await adminClient
       .from("orders")
-      .select("id, order_number, customer_name, customer_phone")
+      .select("id, order_number, customer_name, customer_phone, status, delivery_riders(name)")
       .eq("id", orderId)
       .maybeSingle();
 
@@ -151,10 +150,12 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
+    if (orderData.status !== "shipped") return new Response(JSON.stringify({error:"Delivery updates require a shipped order"}), {status:400,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    const rider = Array.isArray(orderData.delivery_riders) ? orderData.delivery_riders[0] : orderData.delivery_riders;
     const deliverySms = buildDeliverySms(
-      orderData,
+      {...orderData, rider_name:rider?.name},
       notificationType,
-      riderName,
+      "",
       etaMinutes,
     );
     if (!deliverySms) {

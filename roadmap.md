@@ -23,3 +23,9 @@
 - [x] Bind delivery SMS to the customer phone saved on its order and approved notification types.
 - [x] Restrict media-library records to administrators and expose only approved public review fields.
 - [x] Test, deploy, and verify the selected security protections; 13 regression tests pass.
+
+# Full security audit
+- [ ] Audit live access rules and prevent checkout/price validation bypasses.
+- [ ] Harden payment returns, delivery messages, and customer form validation.
+- [ ] Check frontend secrets and verify protections with tests and browser requests.
+- [ ] Assess HttpOnly sessions without breaking login or guest checkout.

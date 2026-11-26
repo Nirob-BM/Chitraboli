@@ -33,6 +33,11 @@ const TRUSTED_PAYMENT_RETURN_ORIGINS = new Set([
 
 export const DEFAULT_PAYMENT_RETURN_ORIGIN = "https://chitraboli.lovable.app";
 
+// Redirect hints never authorize a durable payment change.
+export function isUnverifiedCancellation(value: string): boolean {
+  return ["cancel", "failure", "aborted"].includes(value.toLowerCase());
+}
+
 /** Accept only the storefront's exact HTTPS origins, never caller-chosen sites. */
 export function normalizePaymentReturnOrigin(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 512) return null;
@@ -56,12 +61,13 @@ export interface DeliveryOrderForSms {
   order_number: string | null;
   customer_name: string;
   customer_phone: string;
+  rider_name?: string | null;
 }
 
 export function buildDeliverySms(
   order: DeliveryOrderForSms,
   notificationType: unknown,
-  riderName: string,
+  _callerRiderName: string,
   etaMinutes?: unknown,
 ): { recipient: string; message: string } | null {
   if (notificationType !== "delivery_nearby" && notificationType !== "delivery_arrived") return null;
@@ -75,7 +81,7 @@ export function buildDeliverySms(
       : `880${withoutInternationalPrefix}`;
   if (!/^8801[3-9]\d{8}$/.test(bangladeshNumber)) return null;
 
-  const safeRiderName = riderName.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80);
+  const safeRiderName = order.rider_name?.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80);
   const safeCustomerName = order.customer_name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80);
   const reference = order.order_number || order.id.slice(-8).toUpperCase();
   if (!safeRiderName || !safeCustomerName) return null;
