@@ -18,3 +18,5 @@
 - Outbound order messages derive recipients, rider identity and order details from stored records, never caller-supplied display fields.
 - Public reads expose only visible menu/page sections and active collections; products remain a public catalogue because no publication flag exists and sold-out details must remain viewable.
 - Public avatar and product image URLs remain usable, while object listing is limited to file owners and product administrators to prevent directory-wide enumeration.
+
+- Chatbot language detection and speech cleanup live in `src/lib/voiceText.ts`; the panel and voice playback share it so replies and spoken audio use the same language.

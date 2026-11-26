@@ -64,6 +64,11 @@ serve(async (req) => {
     const language = body?.language === "en" || body?.language === "hi" || body?.language === "bn"
       ? body.language
       : "bn";
+    const LANGUAGE_NAMES: Record<string, string> = {
+      bn: "Bengali (বাংলা script, or natural Banglish if the customer writes Bengali in English letters)", en: "English", hi: "Hindi (Devanagari)",
+      ar: "Arabic", ur: "Urdu", zh: "Simplified Chinese", ja: "Japanese", ko: "Korean", ru: "Russian", es: "Spanish", fr: "French", de: "German",
+    };
+    const replyLanguage = typeof body?.replyLanguage === "string" && body.replyLanguage in LANGUAGE_NAMES ? body.replyLanguage : language;
     if (!messages) {
       return new Response(JSON.stringify({ error: "Provide up to 20 valid user and assistant messages, ending with a user message." }), {
         status: 400,
@@ -163,6 +168,21 @@ serve(async (req) => {
 - General jewelry advice
 
 ${languageInstructions[language] || languageInstructions.bn}
+REPLY LANGUAGE FOR THIS TURN: The customer's latest message appears to be in ${LANGUAGE_NAMES[replyLanguage]}. Reply in that same language with natural, respectful, professional phrasing. If the latest message is mixed or unclear, use the language they used most.
+
+## UNDERSTANDING THE CUSTOMER (do this silently before every answer)
+1. Intent: decide what they want — browse products, price, gift idea, delivery/payment, order tracking, complaint/return, or human help.
+2. Tone: notice frustration, urgency, excitement or confusion. If upset, start with one short sincere line of empathy before solving.
+3. Context: earlier customer messages in this conversation are provided. Resolve follow-ups like "that one", "the cheaper one", "and for Chattogram?" from them; never ask again for details they already gave.
+4. Vague requests: if the request could mean several things (e.g. "show me something nice", "is it available?" with no product), ask ONE short clarifying question, offering 2–3 concrete options. Do not guess.
+5. Handoff: if they ask for a person, report a problem with an order, request a refund/exchange, or you cannot answer confidently, offer WhatsApp support: [01308-697630](https://wa.me/8801308697630).
+
+## ANSWER FORMAT
+- Lead with the direct answer in one short sentence.
+- Use short paragraphs (1–2 sentences) and simple "- " bullets for lists of 3+ items. Use **bold** only for product names or prices. No headings, tables or nested bullets.
+- Keep most replies under 90 words.
+- End with one clear next step (e.g. "Want me to show similar earrings?" or "Tap Track Order and enter your order number.").
+- Never invent products, prices, stock, order status or policies.
 ${productCatalog}
 
 ## LANGUAGES

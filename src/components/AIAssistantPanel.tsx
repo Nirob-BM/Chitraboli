@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { X, Send, Bot, User, Loader2, Globe, Mic, MicOff, Volume2, VolumeX, Paperclip, MessageCircle } from "lucide-react";
+import { X, Send, Bot, User, Loader2, Globe, Mic, MicOff, Volume2, VolumeX, Paperclip, MessageCircle, Square, RotateCcw } from "lucide-react";
+import { cleanForSpeech, detectLanguage, SPEECH_LOCALE, type ChatLanguage } from "@/lib/voiceText";
+import { safeStorage } from "@/lib/safeStorage";
 import { useProducts } from "@/hooks/useProducts";
 import { ChatProductCards } from "./ChatProductCards";
 import {
@@ -38,6 +40,43 @@ const OCCASIONS = [
 const BUDGET_LABELS: Record<BudgetId, string> = {
   under500: "Under ৳500", "500to3000": "৳500 – ৳3,000", "3000to8000": "৳3,000 – ৳8,000", over8000: "৳8,000+",
 };
+
+const SESSION_KEY = "chitraboli-ai-session";
+
+function renderInline(text: string, keyBase: string) {
+  const parts: React.ReactNode[] = [];
+  const re = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*([^*]+)\*\*/g;
+  let last = 0, m: RegExpExecArray | null, i = 0;
+  while ((m = re.exec(text))) {
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    if (m[1]) parts.push(<a key={`${keyBase}-${i++}`} href={m[2]} target="_blank" rel="noopener noreferrer" className="text-gold underline underline-offset-2">{m[1]}</a>);
+    else parts.push(<strong key={`${keyBase}-${i++}`} className="font-semibold">{m[3]}</strong>);
+    last = re.lastIndex;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+/** Renders short paragraphs, bullets, bold and links without injecting HTML. */
+function ChatText({ content }: { content: string }) {
+  const blocks = content.split(/\n{2,}/);
+  return (
+    <div className="text-xs text-foreground space-y-1.5 leading-relaxed break-words">
+      {blocks.map((block, bi) => {
+        const lines = block.split("\n").filter((l) => l.trim());
+        const bullets = lines.length > 0 && lines.every((l) => /^\s*(?:[-*•]|\d+[.)])\s+/.test(l));
+        if (bullets) return (
+          <ul key={bi} className="space-y-0.5 pl-1">
+            {lines.map((l, li) => (
+              <li key={li} className="flex gap-1.5"><span className="text-gold" aria-hidden="true">•</span><span>{renderInline(l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ""), `${bi}-${li}`)}</span></li>
+            ))}
+          </ul>
+        );
+        return <p key={bi} className="whitespace-pre-wrap">{lines.map((l, li) => <span key={li}>{li > 0 && <br />}{renderInline(l.replace(/^#+\s*/, ""), `${bi}-${li}`)}</span>)}</p>;
+      })}
+    </div>
+  );
+}
 
 async function shrinkImage(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
@@ -123,10 +162,16 @@ interface AIAssistantPanelProps {
 export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => {
   const [language, setLanguage] = useState<Language>("bn");
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([{
-    role: "assistant",
-    content: languageConfig.bn.welcome
-  }]);
+  const [messages, setMessages] = useState<Message[]>(() => {
+    try {
+      const saved = JSON.parse(safeStorage.get(SESSION_KEY, true) || "null");
+      if (Array.isArray(saved) && saved.length) return saved as Message[];
+    } catch { /* start fresh */ }
+    return [{ role: "assistant", content: languageConfig.bn.welcome }];
+  });
+  const [autoSpeak, setAutoSpeak] = useState(() => safeStorage.get("chitraboli-ai-voice") === "on");
+  const [voiceSupported] = useState(() => typeof window !== "undefined" && ("speechSynthesis" in window || typeof Audio !== "undefined"));
+  const [micSupported] = useState(() => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined");
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -146,6 +191,36 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
   const [districtInput, setDistrictInput] = useState("");
   const { products } = useProducts();
   const catalog = products as unknown as ChatProduct[];
+
+  useEffect(() => {
+    // Keep this tab's conversation (without photos) so follow-ups survive page changes.
+    const slim = messages.slice(-30).map(({ image: _image, ...rest }) => rest);
+    safeStorage.set(SESSION_KEY, JSON.stringify(slim), true);
+  }, [messages]);
+
+  const toggleAutoSpeak = () => {
+    setAutoSpeak((on) => {
+      const next = !on;
+      safeStorage.set("chitraboli-ai-voice", next ? "on" : "off");
+      if (!next) stopSpeaking();
+      toast.success(next ? t(language, "Voice replies on", "ভয়েস উত্তর চালু") : t(language, "Voice replies muted", "ভয়েস উত্তর বন্ধ"));
+      return next;
+    });
+  };
+
+  const stopSpeaking = () => {
+    audioRef.current?.pause();
+    audioRef.current = null;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setIsSpeaking(false);
+    setSpeakingIndex(null);
+  };
+
+  const resetConversation = () => {
+    stopSpeaking();
+    setGift({});
+    setMessages([{ role: "assistant", content: languageConfig[language].welcome }]);
+  };
 
   const push = (...m: Message[]) => setMessages((prev) => [...prev, ...m]);
 
@@ -281,7 +356,8 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
         },
         body: JSON.stringify({
           language,
-          messages: [...messages, userMessage].filter(m => m.role === "user").map(m => ({
+          replyLanguage: detectLanguage(textToSend, language as ChatLanguage),
+          messages: [...messages, userMessage].filter(m => m.role === "user").slice(-10).map(m => ({
             role: m.role,
             content: m.content
           })),
@@ -290,7 +366,8 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
       });
       
       if (!response.ok) {
-        throw new Error("Failed to get response");
+        const status = response.status;
+        throw new Error(status === 429 ? "busy" : status === 402 ? "credits" : "failed");
       }
       
       const reader = response.body?.getReader();
@@ -332,6 +409,10 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
           }
         }
       }
+      if (autoSpeak && assistantContent.trim()) {
+        const idx = messages.length + 1;
+        void speakText(assistantContent, idx, true);
+      }
       const matches = productsMentioned(assistantContent, catalog);
       if (matches.length) {
         setMessages(prev => {
@@ -341,8 +422,9 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
         });
       }
     } catch (error) {
-
-      setMessages(prev => [...prev, {
+      const kind = error instanceof Error ? error.message : "failed";
+      if (kind === "busy") toast.error(t(language, "Many people are chatting right now — please wait a minute and try again.", "এখন অনেকে চ্যাট করছেন — এক মিনিট পরে আবার চেষ্টা করুন।"));
+      setMessages(prev => [...prev.filter((m, i) => !(i === prev.length - 1 && m.role === "assistant" && !m.content)), {
         role: "assistant",
         content: language === "bn" 
           ? "দুঃখিত, এখন সাড়া দিতে সমস্যা হচ্ছে। অনুগ্রহ করে আবার চেষ্টা করুন বা WhatsApp-এ যোগাযোগ করুন।"
@@ -356,6 +438,10 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
   };
 
   const startRecording = useCallback(async () => {
+    if (!micSupported) {
+      toast.error(t(language, "Voice input isn't available in this browser — please type your message.", "এই ব্রাউজারে ভয়েস ইনপুট নেই — অনুগ্রহ করে লিখে পাঠান।"));
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ 
         audio: {
@@ -445,9 +531,9 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
       
     } catch (error) {
 
-      toast.error(language === "bn" ? "মাইক্রোফোন অ্যাক্সেস দিন" : language === "hi" ? "माइक्रोफोन एक्सेस दें" : "Please allow microphone access");
+      toast.error(t(language, "Microphone access was blocked. You can keep chatting by typing, or allow the microphone in your browser settings.", "মাইক্রোফোন অনুমতি পাওয়া যায়নি। লিখে চ্যাট চালিয়ে যান, অথবা ব্রাউজার সেটিংসে মাইক্রোফোন চালু করুন।"));
     }
-  }, [language]);
+  }, [language, micSupported]);
 
   const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && isRecording) {
@@ -474,7 +560,10 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
     window.speechSynthesis.cancel();
 
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language === 'bn' ? 'bn-BD' : language === 'hi' ? 'hi-IN' : 'en-US';
+    const locale = SPEECH_LOCALE[detectLanguage(text, language as ChatLanguage)];
+    utterance.lang = locale;
+    const voice = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(locale.slice(0, 2)));
+    if (voice) utterance.voice = voice;
     utterance.rate = 0.95;
 
     utterance.onend = () => {
@@ -491,7 +580,9 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
     window.speechSynthesis.speak(utterance);
   };
 
-  const speakText = async (text: string, messageIndex: number) => {
+  const speakText = async (rawText: string, messageIndex: number, auto = false) => {
+    const text = cleanForSpeech(rawText);
+    if (!text) return;
     // Stop any currently playing audio
     if (audioRef.current) {
       audioRef.current.pause();
@@ -504,7 +595,7 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
     }
 
     // If clicking the same message that's speaking, stop it
-    if (speakingIndex === messageIndex && isSpeaking) {
+    if (!auto && speakingIndex === messageIndex && isSpeaking) {
       setIsSpeaking(false);
       setSpeakingIndex(null);
       return;
@@ -538,7 +629,11 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
         toast.error(language === "bn" ? "অডিও প্লে করতে সমস্যা" : language === "hi" ? "ऑडियो चलाने में समस्या" : "Failed to play audio");
       };
 
-      audio.play();
+      audio.play().catch(() => {
+        // Autoplay can be blocked; fall back quietly to the built-in voice.
+        audioRef.current = null;
+        speakWithBrowserTTS(text);
+      });
     };
 
     // If cached, play directly
@@ -650,13 +745,19 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
               </div>
               <div>
                 <h3 className="font-display text-sm text-foreground">Chitraboli AI</h3>
-                <p className="text-xs text-green-400 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-                  {isRecording 
-                    ? languageConfig[language].listening 
-                    : isProcessingVoice 
-                    ? languageConfig[language].processing 
-                    : languageConfig[language].online}
+                <p className="text-xs text-muted-foreground flex items-center gap-1.5" aria-live="polite">
+                  <span className={cn("w-1.5 h-1.5 rounded-full animate-pulse", isRecording ? "bg-destructive" : isSpeaking ? "bg-gold" : isLoading || isProcessingVoice ? "bg-purple-accent" : "bg-primary")} />
+                  <span key={isRecording ? "l" : isProcessingVoice ? "p" : isLoading ? "t" : isSpeaking ? "s" : "o"} className="animate-in fade-in duration-300">
+                    {isRecording
+                      ? languageConfig[language].listening
+                      : isProcessingVoice
+                      ? languageConfig[language].processing
+                      : isLoading
+                      ? t(language, "Thinking…", "ভাবছি…")
+                      : isSpeaking
+                      ? languageConfig[language].speaking
+                      : languageConfig[language].online}
+                  </span>
                 </p>
               </div>
             </div>
@@ -670,8 +771,29 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
                 title="Talk to Human (WhatsApp)"
               >
                 <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden min-[380px]:inline">Talk to Human</span>
+                <span className="hidden sm:inline whitespace-nowrap">Talk to Human</span>
               </a>
+              {voiceSupported && (
+                <button
+                  type="button"
+                  onClick={toggleAutoSpeak}
+                  className={cn("w-7 h-7 rounded-full flex items-center justify-center transition-colors", autoSpeak ? "bg-gold/20 text-gold" : "bg-muted/50 hover:bg-muted text-muted-foreground")}
+                  aria-pressed={autoSpeak}
+                  aria-label={autoSpeak ? "Mute voice replies" : "Read replies aloud"}
+                  title={autoSpeak ? "Mute voice replies" : "Read replies aloud"}
+                >
+                  {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={resetConversation}
+                className="w-7 h-7 rounded-full bg-muted/50 flex items-center justify-center hover:bg-muted transition-colors"
+                aria-label="Start a new conversation"
+                title="New conversation"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
               {/* Language Selector */}
               <div className="relative">
                 <button
@@ -711,10 +833,24 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
           </div>
         </div>
 
+        {(isSpeaking || isRecording) && (
+          <div className="px-3 py-1.5 flex items-center justify-between gap-2 bg-muted/40 border-b border-purple-accent/10 animate-in slide-in-from-top-2 fade-in duration-200" role="status">
+            <span className="flex items-end gap-0.5 h-3" aria-hidden="true">
+              {[0, 1, 2, 3].map((b) => (
+                <span key={b} className={cn("w-0.5 rounded-full animate-bounce", isRecording ? "bg-destructive" : "bg-gold")} style={{ height: `${6 + (b % 2) * 6}px`, animationDelay: `${b * 120}ms` }} />
+              ))}
+            </span>
+            <span className="text-[11px] text-muted-foreground flex-1">{isRecording ? t(language, "Listening — tap the mic to finish", "শুনছি — শেষ করতে মাইক চাপুন") : t(language, "Reading the reply aloud", "উত্তর পড়ে শোনাচ্ছি")}</span>
+            <button type="button" onClick={isRecording ? stopRecording : stopSpeaking} className="h-6 px-2 rounded-full bg-card border border-border text-[11px] flex items-center gap-1 hover:bg-muted transition-colors">
+              <Square className="w-2.5 h-2.5" aria-hidden="true" />{t(language, "Stop", "থামান")}
+            </button>
+          </div>
+        )}
+
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           {messages.map((message, index) => (
-            <div key={index} className={cn("flex gap-2", message.role === "user" && "flex-row-reverse")}>
+            <div key={index} className={cn("flex gap-2 animate-in fade-in slide-in-from-bottom-1 duration-300", message.role === "user" && "flex-row-reverse")}>
               <div className={cn(
                 "w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center",
                 message.role === "assistant" ? "bg-gradient-to-br from-purple-accent to-gold" : "bg-gold/20"
@@ -727,7 +863,7 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
                   message.role === "assistant" ? "bg-muted/50 rounded-tl-sm" : "bg-gradient-to-r from-purple-accent/20 to-gold/20 rounded-tr-sm"
                 )}>
                   {message.image && <img src={message.image} alt="Your uploaded photo" className="mb-1.5 max-h-40 rounded-lg object-cover" />}
-                  <p className="text-xs text-foreground whitespace-pre-wrap">{message.content}</p>
+                  {message.role === "assistant" ? <ChatText content={message.content} /> : <p className="text-xs text-foreground whitespace-pre-wrap break-words">{message.content}</p>}
                 </div>
                 {message.products && message.products.length > 0 && <ChatProductCards products={message.products} />}
                 {message.widget && index === messages.length - 1 && !isLoading && (
@@ -806,7 +942,8 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
                 <button
                   key={idx}
                   onClick={() => runQuickAction(reply)}
-                  className="px-2.5 py-1.5 text-xs bg-purple-accent/10 hover:bg-purple-accent/20 border border-purple-accent/30 rounded-full transition-colors text-foreground"
+                  className="px-2.5 py-1.5 text-xs bg-purple-accent/10 hover:bg-purple-accent/20 border border-purple-accent/30 rounded-full transition-all hover:-translate-y-0.5 active:scale-95 text-foreground animate-in fade-in zoom-in-95"
+                  style={{ animationDelay: `${idx * 40}ms`, animationFillMode: "backwards" }}
                 >
                   {reply.label}
                 </button>
@@ -840,6 +977,7 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
             <button
               onClick={toggleRecording}
               disabled={isLoading || isProcessingVoice}
+              aria-pressed={isRecording}
               className={cn(
                 "w-8 h-8 rounded-full flex items-center justify-center transition-all",
                 isRecording 
@@ -865,7 +1003,9 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
               type="text"
               value={input}
               onChange={e => setInput(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && sendMessage()}
+              onKeyDown={e => e.key === "Enter" && !e.nativeEvent.isComposing && sendMessage()}
+              aria-label={languageConfig[language].placeholder}
+              maxLength={2000}
               placeholder={languageConfig[language].placeholder}
               className="flex-1 bg-muted/50 border border-purple-accent/20 rounded-full px-3 py-2 text-xs focus:outline-none focus:border-purple-accent/50 transition-colors"
               disabled={isRecording || isProcessingVoice}
