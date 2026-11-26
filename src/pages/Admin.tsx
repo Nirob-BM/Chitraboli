@@ -413,21 +413,7 @@ const Admin = () => {
       try {
         const { error: emailError } = await supabase.functions.invoke('send-order-status-email', {
           body: {
-            customerName: order.customer_name,
-            customerEmail: order.customer_email,
             orderId: order.id,
-            newStatus,
-            items: order.items.map(item => {
-              const normalized = normalizeOrderItem(item);
-              return {
-                name: normalized.name,
-                price: normalized.price,
-                quantity: normalized.quantity
-              };
-            }),
-            totalAmount: order.total_amount,
-            paymentMethod: order.payment_method || 'cod',
-            transactionId: order.transaction_id || null
           }
         });
 

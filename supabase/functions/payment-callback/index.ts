@@ -64,6 +64,14 @@ serve(async (req) => {
         txn: tx.gateway_transaction_id || "",
       });
     }
+    if (!["created", "initiated"].includes(tx.status)) {
+      return redirect(fallbackOrigin, {status:tx.status,order:tx.order_id,provider:tx.provider});
+    }
+    const {data:savedOrder,error:orderError}=await supabase.from("orders").select("status,payment_status").eq("id",tx.order_id).maybeSingle();
+    if(orderError || !savedOrder)throw new Error("Order unavailable");
+    if(["delivered","cancelled","returned","refunded"].includes(savedOrder.status) || ["verified","refunded"].includes(savedOrder.payment_status)) {
+      return redirect(fallbackOrigin,{status:"pending",order:tx.order_id,provider:tx.provider});
+    }
 
     const gatewayStatus = (url.searchParams.get("status") || "").toLowerCase();
     if (isUnverifiedCancellation(gatewayStatus)) {

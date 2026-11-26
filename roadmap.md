@@ -25,7 +25,10 @@
 - [x] Test, deploy, and verify the selected security protections; 13 regression tests pass.
 
 # Full security audit
-- [ ] Audit live access rules and prevent checkout/price validation bypasses.
-- [ ] Harden payment returns, delivery messages, and customer form validation.
-- [ ] Check frontend secrets and verify protections with tests and browser requests.
-- [ ] Assess HttpOnly sessions without breaking login or guest checkout.
+- [x] Audit live access rules and prevent direct checkout/price validation bypasses.
+- [x] Harden payment returns, delivery messages, and customer form validation.
+- [x] Check frontend secrets and verify protections with 24 tests and customer/guest browser requests.
+- [x] Assess HttpOnly sessions without breaking login or guest checkout; implementation needs an unavailable same-origin server/proxy.
+- [ ] HttpOnly session implementation — blocked by missing same-origin server/proxy hosting; existing browser auth preserved.
+- Unverified: live payment settlement, outbound SMS/email, password changes, and a full successful checkout; no settled records changed.
+- Remaining abuse risk: valid guest/COD orders reserve inventory before payment; direct database bypass is closed but persistent anti-abuse/expiry is not provided here.

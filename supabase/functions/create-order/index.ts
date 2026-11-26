@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { z } from "npm:zod@3.25.76";
+import { z } from "npm:zod@4.6.7";
 import { inventoryTotal, validCheckoutRequest } from "../_shared/checkout-validation.ts";
 const requestSchema = z.unknown().refine(validCheckoutRequest);
 const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Content-Type":"application/json"};
