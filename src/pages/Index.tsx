@@ -5,27 +5,11 @@ import { NewArrivalsSection } from "@/components/NewArrivalsSection";
 import { SpecialOffersSection } from "@/components/SpecialOffersSection";
 import { SEO } from "@/components/SEO";
 import { Link } from "react-router-dom";
-import { Suspense, lazy, useEffect, useState } from "react";
 import { ArrowRight, Sparkles, Heart, Award } from "lucide-react";
 import { useProducts } from "@/hooks/useProducts";
 import { ProductGridSkeleton } from "@/components/PageSkeleton";
 import heroSmall from "@/assets/hero-product-440.webp.asset.json";
 import heroLarge from "@/assets/hero-product-880.webp.asset.json";
-
-// Live chat is non-critical: load its code only after the page is idle.
-const LiveChatWidget = lazy(() =>
-  import("@/components/LiveChatWidget").then((m) => ({ default: m.LiveChatWidget }))
-);
-
-function DeferredLiveChat() {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-    if (w.requestIdleCallback) w.requestIdleCallback(() => setReady(true), { timeout: 3000 });
-    else { const t = setTimeout(() => setReady(true), 3000); return () => clearTimeout(t); }
-  }, []);
-  return ready ? <Suspense fallback={null}><LiveChatWidget /></Suspense> : null;
-}
 
 const whatsappChatUrl = `https://wa.me/8801308697630?text=${encodeURIComponent(
   "Hi Chitraboli! I'd love to know more about your jewellery."
@@ -229,7 +213,6 @@ const Index = () => {
       </section>
 
       {/* Live chat inbox — real WhatsApp handoff, floats bottom-left */}
-      <DeferredLiveChat />
     </Layout>
   );
 };

@@ -1,5 +1,11 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { X, Send, Bot, User, Loader2, Globe, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
+import { X, Send, Bot, User, Loader2, Globe, Mic, MicOff, Volume2, VolumeX, Paperclip, MessageCircle } from "lucide-react";
+import { useProducts } from "@/hooks/useProducts";
+import { ChatProductCards } from "./ChatProductCards";
+import {
+  BUDGETS, POPULAR_DISTRICTS, buildWhatsAppHandoff, estimateDelivery, findGifts, isBuyable, productsMentioned,
+  type BudgetId, type ChatProduct,
+} from "@/lib/chatAssistant";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,6 +13,44 @@ import { supabase } from "@/integrations/supabase/client";
 interface Message {
   role: "user" | "assistant";
   content: string;
+  image?: string;
+  products?: ChatProduct[];
+  widget?: "gift-recipient" | "gift-occasion" | "gift-budget" | "delivery";
+}
+
+type QuickAction = "products" | "gift" | "delivery";
+interface QuickReply { label: string; message: string; action?: QuickAction }
+
+const t = (lang: Language, en: string, bn: string) => (lang === "bn" ? bn : en);
+
+const RECIPIENTS = [
+  { id: "partner", en: "💑 Wife / Partner", bn: "💑 স্ত্রী / সঙ্গী" },
+  { id: "mother", en: "👩 Mother", bn: "👩 মা" },
+  { id: "friend", en: "👭 Friend / Sister", bn: "👭 বন্ধু / বোন" },
+  { id: "myself", en: "✨ Myself", bn: "✨ নিজের জন্য" },
+];
+const OCCASIONS = [
+  { id: "wedding", en: "💍 Wedding", bn: "💍 বিয়ে" },
+  { id: "boishakh", en: "🌸 Pohela Boishakh", bn: "🌸 পহেলা বৈশাখ" },
+  { id: "birthday", en: "🎂 Birthday", bn: "🎂 জন্মদিন" },
+  { id: "eid", en: "🌙 Eid", bn: "🌙 ঈদ" },
+];
+const BUDGET_LABELS: Record<BudgetId, string> = {
+  under500: "Under ৳500", "500to3000": "৳500 – ৳3,000", "3000to8000": "৳3,000 – ৳8,000", over8000: "৳8,000+",
+};
+
+async function shrinkImage(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const el = new Image(); el.onload = () => res(el); el.onerror = rej; el.src = url;
+    });
+    const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.82);
+  } finally { URL.revokeObjectURL(url); }
 }
 
 type Language = "bn" | "en" | "hi";
@@ -44,21 +88,27 @@ const languageConfig = {
   }
 };
 
-const quickReplies = {
+const quickReplies: Record<Language, QuickReply[]> = {
   bn: [
-    { label: "📦 পণ্য দেখুন", message: "আপনার জনপ্রিয় পণ্যগুলো দেখান" },
+    { label: "📦 পণ্য দেখুন", message: "আপনার জনপ্রিয় পণ্যগুলো দেখান", action: "products" },
+    { label: "🎁 গিফট ও অনুষ্ঠান", message: "🎁 Gift & Occasion Finder", action: "gift" },
+    { label: "🚚 ডেলিভারি ও COD", message: "🚚 Delivery & COD Info", action: "delivery" },
     { label: "🔍 অর্ডার ট্র্যাক", message: "আমি আমার অর্ডার ট্র্যাক করতে চাই" },
     { label: "📞 যোগাযোগ", message: "আপনাদের সাথে কিভাবে যোগাযোগ করব?" },
     { label: "💳 পেমেন্ট", message: "কি কি পেমেন্ট অপশন আছে?" }
   ],
   en: [
-    { label: "📦 Show Products", message: "Show me your popular products" },
+    { label: "📦 Show Products", message: "Show me your popular products", action: "products" },
+    { label: "🎁 Gift & Occasion Finder", message: "🎁 Gift & Occasion Finder", action: "gift" },
+    { label: "🚚 Delivery & COD Info", message: "🚚 Delivery & COD Info", action: "delivery" },
     { label: "🔍 Track Order", message: "I want to track my order" },
     { label: "📞 Contact Us", message: "How can I contact you?" },
     { label: "💳 Payment", message: "What payment options do you have?" }
   ],
   hi: [
-    { label: "📦 उत्पाद देखें", message: "अपने लोकप्रिय उत्पाद दिखाएं" },
+    { label: "📦 उत्पाद देखें", message: "अपने लोकप्रिय उत्पाद दिखाएं", action: "products" },
+    { label: "🎁 Gift & Occasion Finder", message: "🎁 Gift & Occasion Finder", action: "gift" },
+    { label: "🚚 Delivery & COD Info", message: "🚚 Delivery & COD Info", action: "delivery" },
     { label: "🔍 ऑर्डर ट्रैक", message: "मैं अपना ऑर्डर ट्रैक करना चाहता हूं" },
     { label: "📞 संपर्क", message: "आपसे कैसे संपर्क करें?" },
     { label: "💳 भुगतान", message: "आपके पास कौन से भुगतान विकल्प हैं?" }
@@ -90,6 +140,78 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   // Cache TTS audio URLs by content hash to avoid repeated API calls
   const ttsCache = useRef<Map<string, string>>(new Map());
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const [gift, setGift] = useState<{ recipient?: string; occasion?: string }>({});
+  const [districtInput, setDistrictInput] = useState("");
+  const { products } = useProducts();
+  const catalog = products as unknown as ChatProduct[];
+
+  const push = (...m: Message[]) => setMessages((prev) => [...prev, ...m]);
+
+  const runQuickAction = (reply: QuickReply) => {
+    if (reply.action === "products") {
+      const picks = catalog.filter(isBuyable).slice(0, 8);
+      push({ role: "user", content: reply.label }, {
+        role: "assistant",
+        content: picks.length ? t(language, "Here are some of our favourite pieces — swipe to see more:", "আমাদের জনপ্রিয় কিছু গয়না — আরও দেখতে সোয়াইপ করুন:") : t(language, "Our collection is loading, please try again in a moment.", "কালেকশন লোড হচ্ছে, একটু পরে আবার চেষ্টা করুন।"),
+        products: picks,
+      });
+    } else if (reply.action === "gift") {
+      setGift({});
+      push({ role: "user", content: reply.label }, { role: "assistant", content: t(language, "Lovely! Step 1 of 3 — who is the gift for?", "দারুণ! ধাপ ১/৩ — উপহারটি কার জন্য?"), widget: "gift-recipient" });
+    } else if (reply.action === "delivery") {
+      push({ role: "user", content: reply.label }, { role: "assistant", content: t(language, "Pick or type your district to see delivery time and charge:", "ডেলিভারির সময় ও চার্জ জানতে আপনার জেলা বেছে নিন বা লিখুন:"), widget: "delivery" });
+    } else {
+      sendMessage(reply.message);
+    }
+  };
+
+  const chooseRecipient = (id: string, label: string) => {
+    setGift({ recipient: id });
+    push({ role: "user", content: label }, { role: "assistant", content: t(language, "Step 2 of 3 — what's the occasion?", "ধাপ ২/৩ — কোন অনুষ্ঠানের জন্য?"), widget: "gift-occasion" });
+  };
+  const chooseOccasion = (id: string, label: string) => {
+    setGift((g) => ({ ...g, occasion: id }));
+    push({ role: "user", content: label }, { role: "assistant", content: t(language, "Step 3 of 3 — what's your budget?", "ধাপ ৩/৩ — আপনার বাজেট কত?"), widget: "gift-budget" });
+  };
+  const chooseBudget = (id: BudgetId) => {
+    const { items, exact } = findGifts(catalog, gift.recipient ?? "myself", gift.occasion ?? "birthday", id);
+    push({ role: "user", content: BUDGET_LABELS[id] }, {
+      role: "assistant",
+      content: !items.length
+        ? t(language, "I couldn't find a match right now — tap 'Talk to Human' and we'll help you choose.", "এখন মিল পাওয়া যায়নি — 'Talk to Human' চাপুন, আমরা সাহায্য করব।")
+        : exact
+        ? t(language, "Here are gift ideas that fit perfectly:", "আপনার জন্য মানানসই উপহার:")
+        : t(language, "Nothing in that exact range right now, so here are the closest picks:", "ঠিক এই বাজেটে এখন কিছু নেই, কাছাকাছি কিছু পছন্দ:"),
+      products: items,
+    });
+    setGift({});
+  };
+  const chooseDistrict = (raw: string) => {
+    const est = estimateDelivery(raw);
+    if (!est) { toast.error(t(language, "Please enter a district name.", "জেলার নাম লিখুন।")); return; }
+    setDistrictInput("");
+    const area = est.insideDhaka ? t(language, "inside Dhaka", "ঢাকার ভিতরে") : t(language, "outside Dhaka", "ঢাকার বাইরে");
+    push({ role: "user", content: est.district }, {
+      role: "assistant",
+      content: t(language,
+        `🚚 ${est.district} (${area})\n• Delivery charge: ৳${est.charge}\n• Estimated time: ${est.days} days\n\n💳 Payment options:\n• Cash on Delivery — pay when it arrives\n• bKash / Nagad — send money to 01308-697630 and enter the transaction ID at checkout`,
+        `🚚 ${est.district} (${area})\n• ডেলিভারি চার্জ: ৳${est.charge}\n• আনুমানিক সময়: ${est.days} দিন\n\n💳 পেমেন্ট:\n• ক্যাশ অন ডেলিভারি — হাতে পেয়ে টাকা দিন\n• বিকাশ / নগদ — 01308-697630 নম্বরে সেন্ড মানি করে চেকআউটে ট্রানজেকশন আইডি দিন`),
+    });
+  };
+
+  const onPickImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 10 * 1024 * 1024) {
+      toast.error(t(language, "Please choose a JPG, PNG or WebP photo under 10 MB.", "১০ MB-এর কম JPG, PNG বা WebP ছবি দিন।"));
+      return;
+    }
+    try { setPendingImage(await shrinkImage(file)); }
+    catch { toast.error(t(language, "Couldn't read that photo.", "ছবিটি পড়া যায়নি।")); }
+  };
 
   const handleLanguageChange = (lang: Language) => {
     setLanguage(lang);
@@ -127,7 +249,8 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
   }, []);
 
   const sendMessage = async (messageText?: string) => {
-    const textToSend = messageText || input.trim();
+    const image = pendingImage;
+    const textToSend = messageText || input.trim() || (image ? t(language, "Please suggest Chitraboli jewellery that matches this outfit.", "এই পোশাকের সাথে মানানসই চিত্রাবলীর গয়না সাজেস্ট করুন।") : "");
     if (!textToSend || isLoading) return;
 
     const { data: { session } } = await supabase.auth.getSession();
@@ -140,8 +263,10 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
     
     const userMessage: Message = {
       role: "user",
-      content: textToSend
+      content: textToSend,
+      ...(image ? { image } : {})
     };
+    setPendingImage(null);
     setMessages(prev => [...prev, userMessage]);
     setInput("");
     setIsLoading(true);
@@ -159,7 +284,8 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
           messages: [...messages, userMessage].filter(m => m.role === "user").map(m => ({
             role: m.role,
             content: m.content
-          }))
+          })),
+          ...(image ? { image } : {})
         })
       });
       
@@ -205,6 +331,14 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
             }
           }
         }
+      }
+      const matches = productsMentioned(assistantContent, catalog);
+      if (matches.length) {
+        setMessages(prev => {
+          const next = [...prev];
+          next[next.length - 1] = { ...next[next.length - 1], products: matches };
+          return next;
+        });
       }
     } catch (error) {
 
@@ -493,10 +627,12 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
     <>
       {/* Chat Window - floats above the launcher button, responsive and fully visible */}
       <div
+        role="dialog"
+        aria-label="Chitraboli AI chat"
         className={cn(
           "absolute bottom-full right-0 mb-3",
-          "w-[calc(100vw-2rem)] max-w-[380px]",
-          "h-[60vh] max-h-[450px] sm:h-[450px]",
+          "w-[calc(100vw-1.5rem)] max-w-[400px]",
+          "h-[70vh] max-h-[560px] sm:h-[540px]",
           "bg-card/95 backdrop-blur-xl rounded-2xl",
           "border border-purple-accent/30",
           "shadow-[0_0_40px_rgba(139,92,246,0.3)]",
@@ -525,6 +661,17 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
               </div>
             </div>
             <div className="flex items-center gap-1">
+              <a
+                href={buildWhatsAppHandoff(messages)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-7 px-2 rounded-full border border-gold/30 bg-gold/10 hover:bg-gold/20 text-gold text-[11px] flex items-center gap-1 transition-colors"
+                aria-label="Talk to a human on WhatsApp"
+                title="Talk to Human (WhatsApp)"
+              >
+                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden min-[380px]:inline">Talk to Human</span>
+              </a>
               {/* Language Selector */}
               <div className="relative">
                 <button
@@ -579,8 +726,34 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
                   "p-2.5 rounded-xl",
                   message.role === "assistant" ? "bg-muted/50 rounded-tl-sm" : "bg-gradient-to-r from-purple-accent/20 to-gold/20 rounded-tr-sm"
                 )}>
+                  {message.image && <img src={message.image} alt="Your uploaded photo" className="mb-1.5 max-h-40 rounded-lg object-cover" />}
                   <p className="text-xs text-foreground whitespace-pre-wrap">{message.content}</p>
                 </div>
+                {message.products && message.products.length > 0 && <ChatProductCards products={message.products} />}
+                {message.widget && index === messages.length - 1 && !isLoading && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {message.widget === "gift-recipient" && RECIPIENTS.map((o) => (
+                      <button key={o.id} type="button" onClick={() => chooseRecipient(o.id, t(language, o.en, o.bn))} className="px-2.5 py-1.5 text-xs bg-gold/10 hover:bg-gold/20 border border-gold/30 rounded-full text-foreground">{t(language, o.en, o.bn)}</button>
+                    ))}
+                    {message.widget === "gift-occasion" && OCCASIONS.map((o) => (
+                      <button key={o.id} type="button" onClick={() => chooseOccasion(o.id, t(language, o.en, o.bn))} className="px-2.5 py-1.5 text-xs bg-gold/10 hover:bg-gold/20 border border-gold/30 rounded-full text-foreground">{t(language, o.en, o.bn)}</button>
+                    ))}
+                    {message.widget === "gift-budget" && BUDGETS.map((b) => (
+                      <button key={b.id} type="button" onClick={() => chooseBudget(b.id)} className="px-2.5 py-1.5 text-xs bg-gold/10 hover:bg-gold/20 border border-gold/30 rounded-full text-foreground">{BUDGET_LABELS[b.id]}</button>
+                    ))}
+                    {message.widget === "delivery" && (
+                      <>
+                        {POPULAR_DISTRICTS.map((d) => (
+                          <button key={d} type="button" onClick={() => chooseDistrict(d)} className="px-2.5 py-1.5 text-xs bg-gold/10 hover:bg-gold/20 border border-gold/30 rounded-full text-foreground">{d}</button>
+                        ))}
+                        <form className="flex w-full gap-1.5 pt-1" onSubmit={(e) => { e.preventDefault(); chooseDistrict(districtInput); }}>
+                          <input value={districtInput} onChange={(e) => setDistrictInput(e.target.value)} placeholder={t(language, "Other district…", "অন্য জেলা…")} aria-label="Your district" maxLength={40} className="flex-1 min-w-0 bg-muted/50 border border-gold/30 rounded-full px-3 py-1.5 text-xs focus:outline-none focus:border-gold" />
+                          <button type="submit" className="px-3 py-1.5 text-xs rounded-full bg-gradient-to-r from-purple-accent to-gold text-primary-foreground">{t(language, "Check", "দেখুন")}</button>
+                        </form>
+                      </>
+                    )}
+                  </div>
+                )}
                 {/* TTS button for assistant messages */}
                 {message.role === "assistant" && message.content && (
                   <button
@@ -627,12 +800,12 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
           <div ref={messagesEndRef} />
           
           {/* Quick Reply Buttons */}
-          {messages.length <= 2 && !isLoading && (
+          {!messages[messages.length - 1]?.widget && !isLoading && (
             <div className="flex flex-wrap gap-1.5 pt-2">
               {quickReplies[language].map((reply, idx) => (
                 <button
                   key={idx}
-                  onClick={() => sendMessage(reply.message)}
+                  onClick={() => runQuickAction(reply)}
                   className="px-2.5 py-1.5 text-xs bg-purple-accent/10 hover:bg-purple-accent/20 border border-purple-accent/30 rounded-full transition-colors text-foreground"
                 >
                   {reply.label}
@@ -644,7 +817,25 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
 
         {/* Input */}
         <div className="p-3 border-t border-purple-accent/20">
+          {pendingImage && (
+            <div className="mb-2 flex items-center gap-2">
+              <img src={pendingImage} alt="Photo ready to send" className="h-12 w-12 rounded-lg object-cover border border-gold/30" />
+              <span className="text-[11px] text-muted-foreground flex-1">{t(language, "Photo attached — send to get matching jewellery", "ছবি যুক্ত হয়েছে — মানানসই গয়না পেতে পাঠান")}</span>
+              <button type="button" onClick={() => setPendingImage(null)} className="w-6 h-6 rounded-full bg-muted/50 flex items-center justify-center" aria-label="Remove photo"><X className="w-3 h-3" /></button>
+            </div>
+          )}
+          <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={onPickImage} aria-hidden="true" tabIndex={-1} />
           <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isLoading || isRecording || isProcessingVoice}
+              className="w-8 h-8 shrink-0 rounded-full bg-muted/50 hover:bg-purple-accent/30 flex items-center justify-center transition-all disabled:opacity-50"
+              title="Upload outfit or inspiration photo"
+              aria-label="Upload outfit or inspiration photo"
+            >
+              <Paperclip className="w-3.5 h-3.5 text-foreground" />
+            </button>
             {/* Voice Input Button */}
             <button
               onClick={toggleRecording}
@@ -681,7 +872,7 @@ export const AIAssistantPanel = ({ isOpen, onClose }: AIAssistantPanelProps) => 
             />
             <button
               onClick={() => sendMessage()}
-              disabled={!input.trim() || isLoading || isRecording || isProcessingVoice}
+              disabled={(!input.trim() && !pendingImage) || isLoading || isRecording || isProcessingVoice}
               className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-accent to-gold flex items-center justify-center disabled:opacity-50 transition-opacity"
               aria-label="Send message"
             >

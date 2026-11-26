@@ -70,6 +70,14 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    // Optional outfit/inspiration photo for the vision model (data URL only).
+    const image = typeof body?.image === "string" ? body.image : null;
+    if (image && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 6_000_000)) {
+      return new Response(JSON.stringify({ error: "Attach a JPG, PNG or WebP photo under 4 MB." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -155,8 +163,8 @@ serve(async (req) => {
 
     // Language-specific instructions
     const languageInstructions: Record<string, string> = {
-      bn: `IMPORTANT: You MUST respond in Bengali (বাংলা) language only. Use Bengali script for all responses.`,
-      en: `IMPORTANT: You MUST respond in English language only.`,
+      bn: `Default to Bengali (বাংলা) script. If the customer writes in English reply in English; if they write Banglish (Bengali in English letters, e.g. "price koto", "delivery charge koto") reply in natural Banglish.`,
+      en: `Default to English. If the customer writes in Bengali script reply in Bengali; if they write Banglish (Bengali in English letters, e.g. "price koto", "delivery charge koto") reply in natural Banglish.`,
       hi: `IMPORTANT: You MUST respond in Hindi (हिंदी) language only. Use Devanagari script for all responses.`
     };
 
@@ -180,6 +188,17 @@ serve(async (req) => {
 
 ${languageInstructions[language] || languageInstructions.bn}
 ${productCatalog}
+
+## LANGUAGES
+You fluently understand English, Bengali (বাংলা) and Banglish (e.g. "koto", "ache?", "pathaben?", "kivabe order korbo"). Mirror the customer's style.
+
+## DELIVERY & PAYMENT (exact, never change)
+- Delivery charge inside Dhaka: ৳80 (usually 1–2 days).
+- Delivery charge outside Dhaka (any other district): ৳130 (usually 2–4 days).
+- Payment: Cash on Delivery, bKash or Nagad (send money to 01308-697630 and share the transaction ID at checkout).
+
+## PHOTO MATCHING
+If the customer shares a photo of an outfit (saree, dress, panjabi) or jewellery inspiration, briefly describe its colours and style, then recommend 2–4 matching pieces from the catalog, using their exact catalog names and prices. Only recommend items that are not OUT OF STOCK or Upcoming.
 
 ## CONTACT & SOCIAL LINKS
 When clients ask for contact details, social media links, or ways to reach out, provide these exact clickable links:
@@ -207,7 +226,11 @@ Your responses may be read aloud by TTS engines. Follow these rules:
 - If asked about specific orders, ask for their order ID.
 - Our jewelry is handmade with love and crafted with passion in Bangladesh.`
           },
-          ...getLimitedHistory(messages),
+          ...getLimitedHistory(messages).map((m, i, all) =>
+            image && i === all.length - 1
+              ? { role: m.role, content: [{ type: "text", text: m.content }, { type: "image_url", image_url: { url: image } }] }
+              : m
+          ),
         ],
         stream: true,
       }),
