@@ -94,6 +94,7 @@ const ACCOUNT_STATUSES = ['active', 'suspended', 'deactivated', 'pending'];
 const USER_TAGS = ['VIP', 'Repeat Buyer', 'High Value', 'Wholesale', 'New Customer'];
 
 export const UserProfileManagement = () => {
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -117,7 +118,12 @@ export const UserProfileManagement = () => {
   const [isProcessing, setIsProcessing] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (active) setCurrentUserId(data.user?.id ?? null);
+    });
     fetchUsers();
+    return () => { active = false; };
   }, []);
 
   const fetchUsers = async () => {
@@ -285,6 +291,10 @@ export const UserProfileManagement = () => {
   };
 
   const handleAddWalletCredit = async (userId: string, amount: number, description: string) => {
+    if (userId === currentUserId) {
+      toast.error("You cannot add credit to your own account.");
+      return;
+    }
     try {
       const user = users.find(u => u.id === userId);
       if (!user) return;
@@ -710,6 +720,7 @@ export const UserProfileManagement = () => {
                           <Input
                             type="number"
                             value={editForm.wallet_balance || 0}
+                            disabled={selectedUser?.id === currentUserId}
                             onChange={(e) => setEditForm(prev => ({ ...prev, wallet_balance: parseFloat(e.target.value) || 0 }))}
                           />
                         </div>
@@ -718,10 +729,16 @@ export const UserProfileManagement = () => {
                           <Input
                             type="number"
                             value={editForm.store_credit || 0}
+                            disabled={selectedUser?.id === currentUserId}
                             onChange={(e) => setEditForm(prev => ({ ...prev, store_credit: parseFloat(e.target.value) || 0 }))}
                           />
                         </div>
                       </div>
+                      {selectedUser?.id === currentUserId && (
+                        <p className="text-xs text-muted-foreground">
+                          Your own wallet balance and store credit cannot be changed here.
+                        </p>
+                      )}
                       <div className="flex justify-end gap-2">
                         <Button variant="outline" onClick={() => setEditingUser(false)}>
                           Cancel

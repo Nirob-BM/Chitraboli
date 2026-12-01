@@ -66,6 +66,7 @@ const normalizeOrderItem = (item: OrderItem) => ({
 
 interface Order {
   id: string;
+  user_id?: string | null;
   order_number?: string | null;
   customer_name: string;
   customer_email: string;
@@ -897,7 +898,7 @@ const Admin = () => {
                               size="sm"
                               variant="outline"
                               className="rounded-full gap-1.5 h-8"
-                              disabled={order.payment_status === 'verified'}
+                              disabled={order.payment_status === 'verified' || order.user_id === user?.id}
                               onClick={() => updatePaymentStatus(order.id, 'verified')}
                             >
                               <BadgeCheck className="w-4 h-4" />
@@ -907,7 +908,7 @@ const Admin = () => {
                               size="sm"
                               variant="outline"
                               className="rounded-full gap-1.5 h-8"
-                              disabled={order.payment_status === 'rejected'}
+                              disabled={order.payment_status === 'rejected' || order.user_id === user?.id}
                               onClick={() => updatePaymentStatus(order.id, 'rejected')}
                             >
                               <BadgeX className="w-4 h-4" />
@@ -917,7 +918,7 @@ const Admin = () => {
                               size="sm"
                               variant="ghost"
                               className="rounded-full gap-1.5 h-8 text-muted-foreground"
-                              disabled={order.payment_status === 'pending_verification'}
+                              disabled={order.payment_status === 'pending_verification' || order.user_id === user?.id}
                               onClick={() => updatePaymentStatus(order.id, 'pending_verification')}
                             >
                               <ShieldQuestion className="w-4 h-4" />
@@ -926,6 +927,11 @@ const Admin = () => {
                           </>
                         )}
                       </div>
+                      {order.user_id === user?.id && (
+                        <p className="pl-[52px] mt-2 text-xs text-muted-foreground">
+                          Another administrator must update this order.
+                        </p>
+                      )}
                     </div>
 
                   </div>

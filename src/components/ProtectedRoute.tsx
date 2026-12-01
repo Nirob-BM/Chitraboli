@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { toast } from "sonner";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -18,6 +19,19 @@ export const ProtectedRoute = ({ children, requireAdmin = false }: ProtectedRout
 
     const check = async (userId: string | undefined) => {
       if (!userId) {
+        if (active) setState("unauthenticated");
+        return;
+      }
+      const { data: accountIsActive, error: accountStatusError } = await supabase.rpc("current_user_is_active");
+      if (!active) return;
+      if (accountStatusError) {
+        toast.error("Could not verify account access. Please try again.");
+        setState("forbidden");
+        return;
+      }
+      if (accountIsActive !== true) {
+        toast.error("This account is suspended or inactive.");
+        await supabase.auth.signOut({ scope: "local" });
         if (active) setState("unauthenticated");
         return;
       }

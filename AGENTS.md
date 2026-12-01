@@ -22,3 +22,4 @@
 - Chatbot language detection and speech cleanup live in `src/lib/voiceText.ts`; the panel and voice playback share it so replies and spoken audio use the same language.
 - Voice input transcription uses the Lovable AI Gateway SDK (`google/gemini-3.5-transcribe`) in `voice-to-text`, so it does not depend on a separately billed OpenAI key.
 - Public `has_role` checks may reveal only the caller's own roles, and signup email verification must derive from the auth provider's confirmed timestamp, preventing cross-account role probes and self-asserted verification.
+- Suspended or inactive accounts must fail active-user checks in private-data policies and signed-in service gates; administrators cannot approve their own orders or change their own credit.

@@ -78,6 +78,13 @@
       "when": 1795726791478,
       "tag": "0010_secure_role_checks_and_signup_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796125426054,
+      "tag": "0011_enforce_account_suspension_and_self_approval_guards",
+      "breakpoints": true
     }
   ]
 }

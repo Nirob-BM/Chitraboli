@@ -11,11 +11,14 @@ export async function getAuthenticatedUserId(req: Request): Promise<string | nul
 
   try {
     const client = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data, error } = await client.auth.getClaims(token);
     const subject = data?.claims?.sub;
     if (error || typeof subject !== "string" || subject.length === 0) return null;
+    const { data: accountIsActive, error: accountStatusError } = await client.rpc("current_user_is_active");
+    if (accountStatusError || accountIsActive !== true) return null;
     return subject;
   } catch {
     return null;

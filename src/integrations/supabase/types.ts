@@ -1284,6 +1284,10 @@ export type Database = {
         }
         Returns: string
       }
+      current_user_is_active: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

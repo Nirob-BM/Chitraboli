@@ -43,7 +43,18 @@ serve(async(req)=>{
   if(typeof body.checkout_key!=="string"||! /^[0-9a-f-]{36}$/i.test(body.checkout_key)||typeof body.checkout_token!=="string"||body.checkout_token.length<32)return json({error:"Please reopen checkout"},400);
   if(Number(body.expected_total)!==total)return json({error:"Prices changed. Review the updated total before placing your order.",total_amount:total},409);
   let userId=null; const authorization=req.headers.get("authorization");
-  if(authorization?.startsWith("Bearer ")){const {data}=await db.auth.getUser(authorization.slice(7));userId=data.user?.id||null;}
+  if(authorization?.startsWith("Bearer ")){
+   const token=authorization.slice(7).trim();
+   const {data}=await db.auth.getUser(token);
+   if(data.user){
+    const anonKey=Deno.env.get("SUPABASE_ANON_KEY");
+    if(!anonKey)return json({error:"Service unavailable"},503);
+    const userClient=createClient(url,anonKey,{global:{headers:{Authorization:`Bearer ${token}`}},auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:accountIsActive,error:accountStatusError}=await userClient.rpc("current_user_is_active");
+    if(accountStatusError||accountIsActive!==true)return json({error:"This account is not active."},403);
+    userId=data.user.id;
+   }
+  }
   const {data:order,error:insertError}=await db.from("orders").insert({checkout_key:body.checkout_key,checkout_token_hash:tokenHash,user_id:userId,session_id:body.session_id||null,customer_name:c.name.trim(),customer_email:c.email.trim().toLowerCase(),customer_phone:c.phone.trim(),customer_address:c.address.trim(),items:validated,total_amount:total,status:"pending",payment_method:method,payment_status:method!=="cod"&&flow==="manual"?"pending_verification":"unpaid",transaction_id:method!=="cod"&&flow==="manual"?body.transaction_id.trim():null,payment_gateway:method!=="cod"&&flow==="gateway"?method:null}).select("id,order_number,total_amount,items,status").single();
   if(insertError){if(insertError.code==="23505"){const retry=await readExisting();if(retry.data?.checkout_token_hash===tokenHash){const {checkout_token_hash,...order}=retry.data;return json({success:true,order});}}if(insertError.message.includes("Insufficient stock"))return json({success:false,code:"INSUFFICIENT_STOCK",error:"An item just sold out. Please review your cart."});return json({error:"Could not place order. Your cart is safe."},400);}
   return json({success:true,order});

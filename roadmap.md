@@ -46,3 +46,8 @@
 - [x] Restrict role checks to the signed-in caller; live tests allowed an admin to check their own role and returned false for anonymous and cross-account checks.
 - [x] Derive new profile email verification from trusted confirmation state; no existing unconfirmed profiles were marked verified.
 - [x] Review signup, profile, role-gated screens, policy calls, and database triggers; 41 project tests pass.
+
+## Selected security findings (December 1, 2026)
+- [x] Prevent administrators from updating their own orders or changing their own wallet/store credit.
+- [x] Enforce active-account status across private account data, signed-in features, and protected pages.
+- [x] Verify the three selected controls in the live database, signed-in preview, and 44 regression tests; leave all other findings untouched.
